@@ -322,7 +322,7 @@ const MOVES = {
     name: "Wrist Curl",
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=seated+barbell+wrist+curl+proper+form",
-    tip: "Sit, forearms flat on your thighs, palms up, wrists just past the knees. Let the bar roll down to your fingertips, then close the hand and curl the wrist up. Only the wrists move. Late in the day on purpose: your grip is done after this.",
+    tip: "Use a barbell. Sit, forearms flat on your thighs, palms up, wrists just past the knees. Let the bar roll down to your fingertips, then close the hand and curl the wrist up. Only the wrists move. Late in the day on purpose: your grip is done after this.",
   },
 
   // ----- first used on Legs B -----
