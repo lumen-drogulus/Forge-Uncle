@@ -690,7 +690,11 @@ button { font: inherit; color: inherit; }
   max-width: 480px;
   margin: 0 auto;
 }
-.info-panel.open { transform: translateY(0); }
+.info-panel.open {
+  transform: translateY(0);
+  bottom: var(--kb, 0px);                                /* sit on top of the keyboard */
+  max-height: calc((100vh - var(--kb, 0px)) * 0.82);
+}
 .info-panel-backdrop {
   position: fixed;
   inset: 0;
@@ -1741,6 +1745,12 @@ body.sandbox .header-date { display: none; }
   font-size: 16px;
 }
 .add-search:focus { border-color: var(--border-light); }
+.add-search {                                           /* stays put while the list scrolls */
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  box-shadow: 0 -12px 0 #14161A, 0 6px 0 #14161A;
+}
 .add-row .ti-plus { color: var(--text-muted); font-size: 16px; }
 .add-row.taken { cursor: default; }
 .add-row.taken .pick-name { color: var(--text-muted); }

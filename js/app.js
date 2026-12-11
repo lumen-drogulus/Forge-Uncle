@@ -980,6 +980,25 @@ Store.saveActiveWorkout({
         e.target.blur();
       }
     });
+
+    trackKeyboard();
+  }
+
+  // Android's keyboard slides over the page without shrinking it, so a sheet
+  // pinned to the bottom ends up under the keys (Add exercise search, v0.38.2).
+  // visualViewport is the part of the screen still showing; whatever it lost at
+  // the bottom is keyboard. --kb holds that height and lifts open sheets by it.
+  function trackKeyboard() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const update = () => {
+      let covered = Math.round(window.innerHeight - vv.height - vv.offsetTop);
+      if (covered < 80) covered = 0;   // toolbar wobble, not a keyboard
+      document.documentElement.style.setProperty('--kb', covered + 'px');
+    };
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    update();
   }
 
   function renderTab(tab) {
