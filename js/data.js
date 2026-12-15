@@ -1,7 +1,8 @@
 // FORGE: PH-PPL program data
 // ============================================
 // Two parts (v0.34):
-//   MOVES     every exercise once: name, how-to tip, demo video, logging mode.
+//   MOVES     every exercise once: name, how-to tip, demo video, logging mode,
+//             and cats (muscle groups, for the Add exercise filter, v0.40).
 //   workouts  each day lists moves by id with that day's sets, reps, RPE, rest
 //             and size tier. Rest labels ("70 sec") are made from rest.
 // To change a tip or video, edit MOVES: every day that uses the move follows.
@@ -14,42 +15,49 @@ const MOVES = {
   // ----- first used on Push A -----
   "explosive-pushup": {
     name: "Explosive Push-Ups",
+    cats: ["chest"],
     weightMode: "bw",
     video: "https://www.youtube.com/watch?v=bCBFRCKjJME",
     tip: "Standard push-ups with maximum speed on the concentric. If you can clap, clap. If not, just press as explosively as possible. Power intent, not grinding reps.",
   },
   "bb-flat-bench": {
     name: "Barbell Flat Bench Press",
+    cats: ["chest"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=rT7DgCr-3pg",
     tip: "Plant the feet, retract the shoulder blades, control the descent to chest, drive through the floor on the press. This is your primary strength marker for pressing. Track it religiously.",
   },
   "bb-overhead-press": {
     name: "Standing Barbell OHP",
+    cats: ["shoulders"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=2yjwXTZQDDI",
     tip: "Brace the core hard before each rep. Slight lean back is fine, but the bar path should travel straight up over the crown of the head. No leg drive. Strict press.",
   },
   "incline-bb-press": {
     name: "Incline Barbell Press",
+    cats: ["chest", "shoulders"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=incline+barbell+bench+press+form",
     tip: "Bench at 30 degrees, not 45. Higher than that and it becomes a shoulder press with extra steps. Same setup as flat bench: shoulder blades pinned, feet planted, bar to the upper chest just below the collarbone.",
   },
   "weighted-dips-a": {
     name: "Dips",
+    cats: ["chest", "arms"],
     weightMode: "bw-plus",
     video: "https://www.youtube.com/watch?v=2z8JmcrW-As",
     tip: "Use a belt or hold a dumbbell between the feet. Slight forward lean to keep emphasis on chest and triceps. Full depth, elbows to roughly 90 degrees. If bodyweight dips aren't at 8+ clean reps yet, stay unweighted.",
   },
   "cg-bench-press": {
     name: "Close-Grip Bench Press",
+    cats: ["arms", "chest"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=nEF0bv2FW94",
     tip: "Hands roughly shoulder width. Tuck the elbows slightly. This is both a tricep builder and a bench press accessory. Controlled descent, no bouncing.",
   },
   "incline-db-curl": {
     name: "Incline Dumbbell Curl",
+    cats: ["arms"],
     weightMode: "free",
     pair: true,
     video: "https://www.youtube.com/results?search_query=incline+dumbbell+curl+proper+form",
@@ -57,6 +65,7 @@ const MOVES = {
   },
   "db-lateral-raise": {
     name: "Dumbbell Lateral Raises",
+    cats: ["shoulders"],
     weightMode: "free",
     pair: true,
     video: "https://www.youtube.com/watch?v=3VcKaXpzqRo",
@@ -64,18 +73,21 @@ const MOVES = {
   },
   "back-extension": {
     name: "Back Extension",
+    cats: ["back", "core"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=45+degree+back+extension+proper+form",
     tip: "Log 0 until bodyweight is easy for 3 sets of 15, then hold a plate to the chest. Hinge at the hips, not the spine. Rise until the body is a straight line and STOP. Hyperextending past that is how you turn a prehab exercise into the thing that hurt you.",
   },
   "reverse-crunch": {
     name: "Reverse Crunch",
+    cats: ["core"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=reverse+crunch+proper+form",
     tip: "Lie on a bench or the floor, hands gripping the bench behind your head or flat beside your hips, knees bent to 90. Curl the pelvis up off the pad until the knees come toward the chest, then lower for three counts. The lift comes from the abs rolling the hips, not from swinging the legs. Head and neck stay down and relaxed.",
   },
   "supine-neck-flexion": {
     name: "Supine Neck Flexion",
+    cats: ["neck"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=lying+weighted+neck+flexion+tutorial",
     tip: "Lie face-up with the head off the end of the bench, shoulders on the pad. Chin tucks toward the chest, three counts on the way back. Log 0 until bodyweight is 3 sets of 20. Then a 5 lb plate wrapped in a towel on the forehead, back down to 8-10 reps, build to 20, then 10 lbs. Any sharp pain or tingling, stop the set.",
@@ -84,18 +96,21 @@ const MOVES = {
   // ----- first used on Pull A -----
   "bb-bent-row": {
     name: "Barbell Bent-Over Row",
+    cats: ["back"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=FWJR5Ve8bnQ",
     tip: "Hinge at the hips, torso at roughly 45 degrees, pull the bar to the lower chest. A small amount of body english is fine on the last rep or two, but this should be mostly strict. Squeeze the shoulder blades at the top.",
   },
   "weighted-pullup": {
     name: "Pull-Ups",
+    cats: ["back"],
     weightMode: "bw-plus",
     video: "https://www.youtube.com/watch?v=eGo4IYlbE5g",
     tip: "Full dead hang at the bottom, chin over bar at the top. Use a belt for added weight. If bodyweight pull-ups aren't solid at 6+ reps yet, do heavy lat pulldowns at the same rep scheme instead.",
   },
   "chest-supported-row": {
     name: "Chest-Supported Row",
+    cats: ["back"],
     weightMode: "free",
     pair: true,
     video: "https://www.youtube.com/results?search_query=chest+supported+row+form",
@@ -103,30 +118,35 @@ const MOVES = {
   },
   "bb-shrugs": {
     name: "Barbell Shrugs",
+    cats: ["back", "shoulders"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=cJRVVxmytaM",
     tip: "Heavy. Hold at the top for a one-count. Straight up and down, no rolling the shoulders.",
   },
   "bb-curls": {
     name: "Barbell Curls",
+    cats: ["arms"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=kwG2ipFRgFo",
     tip: "Strict. If the torso is swaying, the weight is too heavy. Curls on power day are heavier and lower rep than most people do them. Treat them like a real lift.",
   },
   "preacher-curl": {
     name: "Preacher Curl",
+    cats: ["arms"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=preacher+curl+proper+form",
     tip: "Armpits into the top of the pad. Do not let the elbows drift down the slope. Full extension at the bottom, which is the whole reason to use this over standing curls, so resist the urge to cut the range short.",
   },
   "ez-skull-crusher": {
     name: "EZ-Bar Skull Crusher",
+    cats: ["arms"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=ez+bar+skull+crusher+proper+form",
     tip: "Flat bench, EZ bar on the inner bends, arms tilted slightly back toward your head. Bend only at the elbows and lower the bar just past the top of your head, then press back up. Elbows stay pointed at the ceiling, not flared. Log the plates plus the bar.",
   },
   "rear-delt-flyes": {
     name: "Rear Delt Flyes",
+    cats: ["shoulders", "back"],
     weightMode: "free",
     pair: true,
     video: "https://www.youtube.com/watch?v=EA7u4Q_8HQ0",
@@ -134,18 +154,21 @@ const MOVES = {
   },
   "hanging-leg-raise": {
     name: "Hanging Leg Raise",
+    cats: ["core"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=hanging+leg+raise+proper+form",
     tip: "Start with knees tucked if straight legs make you swing. The goal is curling the pelvis up at the top, not just lifting the legs. No swinging. If you are using momentum, drop to bent knees and rebuild it.",
   },
   "prone-neck-extension": {
     name: "Prone Neck Extension",
+    cats: ["neck"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=lying+weighted+neck+extension+tutorial",
     tip: "Face-down, head off the end of the bench. Look up slowly, lower for three counts. Log 0 until bodyweight is 3 sets of 20. Then a 5 lb plate wrapped in a towel on the back of the head, back down to 8-10 reps, build to 20, then 10 lbs. Pairs with neck flexion so the neck gets balanced work front and back. Sharp pain or tingling means stop, not push through.",
   },
   "dead-hang": {
     name: "Dead Hangs",
+    cats: ["back", "arms"],
     weightMode: "bw",
     trackMode: "time",
     video: "https://www.youtube.com/watch?v=wPmGMqaKhJo",
@@ -155,6 +178,7 @@ const MOVES = {
   // ----- first used on Legs A -----
   "kb-swings": {
     name: "Kettlebell Swings",
+    cats: ["glutes", "fullbody"],
     weightMode: "free",
     kb: true,
     video: "https://www.youtube.com/results?search_query=kettlebell+swing+hip+hinge+tutorial",
@@ -162,42 +186,49 @@ const MOVES = {
   },
   "bb-back-squat": {
     name: "Barbell Back Squat",
+    cats: ["quads", "glutes"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=ultWZbUMPL8",
     tip: "Primary lower body strength marker. Full depth (hip crease at or below knee level). Brace hard before each rep. Controlled descent, powerful drive out of the hole. Feet roughly shoulder width, toes pointed slightly out.",
   },
   "romanian-deadlift": {
     name: "Romanian Deadlift",
+    cats: ["glutes", "back"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=7j-2w4-P14I",
     tip: "Bar stays close to the legs. Push the hips back until you feel a strong stretch in the hamstrings, then drive the hips forward to stand. This is a hinge, not a squat. Slight knee bend that doesn't change throughout the rep.",
   },
   "leg-press": {
     name: "Leg Press",
+    cats: ["quads", "glutes"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=IZxyjW7MPJQ",
     tip: "Feet high and wide for more glute and hamstring emphasis, or centered for quad emphasis. Full range of motion, knees tracking over toes. Don't lock out at the top.",
   },
   "seated-leg-curl": {
     name: "Seated Leg Curl",
+    cats: ["glutes"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=seated+leg+curl+proper+form",
     tip: "Back flat against the pad, thigh pad snug just above the knees, roller on the lower calf. Curl all the way under the seat, then let it back up for three counts to nearly straight. Staying upright or leaning slightly forward keeps the hamstrings stretched, which is why this beats lying down.",
   },
   "hip-adduction": {
     name: "Hip Adduction Machine",
+    cats: ["glutes"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=hip+adduction+machine+proper+form",
     tip: "The squeeze-in machine, not the push-out one. Set the pads as wide as is comfortable, squeeze the knees together, pause a beat, and let them open slowly. Start light: the inner thigh strains easily when it isn't used to direct work.",
   },
   "standing-calf-raise": {
     name: "Weighted Standing Calf Raises",
+    cats: ["calves"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=YMVhHmKSsqI",
     tip: "Load this heavy. Full stretch at the bottom (let the heels drop), hard squeeze at the top with a two-count hold. Calves respond to heavy loads and full range. Don't bounce.",
   },
   "farmer-carry": {
     name: "Farmer Carry",
+    cats: ["fullbody", "core"],
     weightMode: "free",
     pair: true,
     video: "https://www.youtube.com/results?search_query=farmer+carry+proper+form",
@@ -205,18 +236,21 @@ const MOVES = {
   },
   "pallof-press": {
     name: "Pallof Press",
+    cats: ["core"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=pallof+press+form",
     tip: "Cable or band at chest height, stand side-on, press straight out and resist the rotation. Nothing moves except your arms. Log the reps for one side, then match them on the other. This is anti-rotation work, which is the half of core training almost everyone skips.",
   },
   "tibialis-raise": {
     name: "Tibialis Raise",
+    cats: ["calves"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=tibialis+raise+against+wall+form",
     tip: "Back flat on a wall, heels about a foot out, legs straight. Pull the toes up as high as they go, pause, then lower for two counts and just touch the floor before the next rep. Heels never leave the floor. It works the front of the shin, which nothing else in the program does. Easy at 20: walk the feet further out, then go one leg at a time.",
   },
   "side-neck-raise": {
     name: "Side Neck Raise",
+    cats: ["neck"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=side+lying+neck+lateral+flexion+bench",
     tip: "Lie on your side on a bench, bottom shoulder on the pad, head off the end. Let the ear sink toward the floor, then raise it toward the top shoulder. The shoulders do not move. Log 0 until bodyweight is 20 clean reps with a three-count lowering, then hold a 5 lb plate in a towel against the temple and drop back to 8. Do both sides and log the reps for one. Sharp pain or tingling, stop the set.",
@@ -225,12 +259,14 @@ const MOVES = {
   // ----- first used on Push B -----
   "pike-pushup": {
     name: "Pike Push-Ups",
+    cats: ["shoulders"],
     weightMode: "bw",
     video: "https://www.youtube.com/watch?v=sposDXWEB0A",
     tip: "Hips high, head between the arms, pressing vertically. Entry point toward handstand push-ups. If too hard, elevate feet on a bench to reduce load. Track rep counts. When hitting 15+ on both sets, elevate feet higher.",
   },
   "db-incline-press": {
     name: "Dumbbell Incline Press",
+    cats: ["chest", "shoulders"],
     weightMode: "free",
     pair: true,
     video: "https://www.youtube.com/watch?v=8iPEnn-ltC8",
@@ -238,42 +274,49 @@ const MOVES = {
   },
   "cable-lateral-raise": {
     name: "Cable Lateral Raise",
+    cats: ["shoulders"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=single+arm+cable+lateral+raise+form",
     tip: "Stand side-on to a low pulley, handle in the far hand so the cable runs across the front of the body. Soft elbow, raise out to the side until the hand reaches shoulder height, then lower for three counts. The cable keeps tension at the bottom where dumbbells go slack, so start lighter than your dumbbell laterals. No lean, no shrug. Do both arms and log the reps for one.",
   },
   "cable-flyes": {
     name: "Cable Flyes",
+    cats: ["chest"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=Iwe6AmxVf7o",
     tip: "Slight bend in the elbows, maintained throughout. Think hugging motion. Squeeze for a one-count at peak contraction. Light enough to feel the muscle, heavy enough that 15 is actually hard.",
   },
   "tricep-pushdown": {
     name: "Tricep Pushdowns",
+    cats: ["arms"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=2-LAMcpzODU",
     tip: "Elbows pinned to the sides. Full extension at the bottom, controlled return. Two different tricep angles in one session gives balanced development across all three heads.",
   },
   "cable-oh-tricep-ext": {
     name: "Overhead Tricep Extension",
+    cats: ["arms"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=kiuVA0gs3EI",
     tip: "Face away from cable stack, rope behind the head. Extend fully overhead, squeeze at lockout. The long head of the tricep gets stretched in this position, which is important since flat pressing doesn't load it well.",
   },
   "cable-curl-behind": {
     name: "Behind-the-Body Cable Curl",
+    cats: ["arms"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=bayesian+cable+curl+proper+form",
     tip: "Pulley at the bottom, single handle. Face away from the stack and step forward until your arm is pulled back behind your body. Curl without letting the elbow drift forward, lower slowly to a full stretch. One arm at a time. Log the reps for one side.",
   },
   "ez-reverse-curl": {
     name: "EZ-Bar Reverse Curl",
+    cats: ["arms"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=ez+bar+reverse+curl+proper+form",
     tip: "Palms down on the outer bends of the EZ bar, thumbs over the top. Elbows pinned to your sides, curl to shoulder height, lower for three counts. Wrists stay straight. Expect about half your normal curl weight: the forearms are the limit here.",
   },
   "crunch-machine": {
     name: "Crunch Machine",
+    cats: ["core"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=ab+crunch+machine+proper+form",
     tip: "Set the seat so the pivot sits at your navel, not your chest. Short range, controlled, no yanking with the arms. Two-second squeeze at the bottom of the crunch.",
@@ -282,30 +325,35 @@ const MOVES = {
   // ----- first used on Pull B -----
   "inverted-row": {
     name: "Inverted Rows",
+    cats: ["back"],
     weightMode: "bw",
     video: "https://www.youtube.com/watch?v=dYNdjKjMbyc",
     tip: "Bar in rack at waist height. Hang underneath, body straight, pull chest to bar. More horizontal = harder. Start at an angle that allows 8+ reps. When horizontal at 15+, add a weighted vest or elevate feet.",
   },
   "seated-cable-row": {
     name: "Seated Cable Row",
+    cats: ["back"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=GZbfZ033f74",
     tip: "Sit upright, pull handle to lower chest, squeeze shoulder blades for a one-count. Three-count return on every rep. Pull with the elbows, not the hands.",
   },
   "wide-lat-pulldown": {
     name: "Wide-Grip Lat Pulldown",
+    cats: ["back"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=CAwf7n6Luuc",
     tip: "Pull to upper chest, not behind neck. Lean back slightly. Drive elbows down toward hips. Slow negative on every rep. Complements heavy pull-ups on power day through different grip width and angle.",
   },
   "face-pulls": {
     name: "Face Pulls",
+    cats: ["shoulders", "back"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=rep-qVOkqgk",
     tip: "Cable at face height. Pull toward face with elbows high, externally rotating so hands finish beside ears. Non-negotiable shoulder health work. Rear delts and rotator cuff muscles that keep shoulders functioning through all the pressing.",
   },
   "db-shrugs": {
     name: "Dumbbell Shrugs",
+    cats: ["shoulders", "back"],
     weightMode: "free",
     pair: true,
     video: "https://www.youtube.com/results?search_query=dumbbell+shrug+proper+form+traps",
@@ -313,6 +361,7 @@ const MOVES = {
   },
   "db-hammer-curls": {
     name: "Dumbbell Hammer Curls",
+    cats: ["arms"],
     weightMode: "free",
     pair: true,
     video: "https://www.youtube.com/watch?v=zC3nLlEvin4",
@@ -320,6 +369,7 @@ const MOVES = {
   },
   "wrist-curl": {
     name: "Wrist Curl",
+    cats: ["arms"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=seated+barbell+wrist+curl+proper+form",
     tip: "Use a barbell. Sit, forearms flat on your thighs, palms up, wrists just past the knees. Let the bar roll down to your fingertips, then close the hand and curl the wrist up. Only the wrists move. Late in the day on purpose: your grip is done after this.",
@@ -328,12 +378,14 @@ const MOVES = {
   // ----- first used on Legs B -----
   "assisted-pistol-squat": {
     name: "Assisted Pistol Squats",
+    cats: ["quads", "glutes"],
     weightMode: "bw",
     video: "https://www.youtube.com/watch?v=qDcniqddTeE",
     tip: "Hold a rack post or TRX for balance. Lower on one leg to bench, touch glutes to surface, stand up. Use as much assistance as needed. Progressively lower box height and reduce hold over weeks. When you can pistol to a standard bench unassisted for 5+ reps per leg, the box comes away.",
   },
   "bulgarian-split-squat": {
     name: "Bulgarian Split Squats",
+    cats: ["quads", "glutes"],
     weightMode: "free",
     pair: true,
     video: "https://www.youtube.com/watch?v=2C-uNgKwPLE",
@@ -341,24 +393,28 @@ const MOVES = {
   },
   "lying-leg-curl": {
     name: "Lying Leg Curl",
+    cats: ["glutes"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=1Tq3QdYUuHs",
     tip: "Squeeze hard at peak contraction, three-count negative on every rep. Don't let hips lift off the pad. RDL on power day loads hamstrings stretched; leg curl loads them shortened. You need both.",
   },
   "leg-extension": {
     name: "Leg Extension",
+    cats: ["quads"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=YyvSfVjQeL0",
     tip: "Full extension at top with one-count squeeze. Slow negative. Quads in isolation. Complements squat and split squat patterns.",
   },
   "hip-abduction": {
     name: "Hip Abduction Machine",
+    cats: ["glutes"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=hip+abduction+machine+glute+medius+form",
     tip: "Lean the torso slightly forward to bias the glute medius over the TFL. Push out under control, resist all the way back in. Weak abductors are a common source of knee and lower back complaints, so treat this as real work, not a cooldown.",
   },
   "walking-lunges": {
     name: "Walking Lunges",
+    cats: ["quads", "glutes"],
     weightMode: "free",
     pair: true,
     video: "https://www.youtube.com/watch?v=L8fvypPrzzs",
@@ -366,18 +422,21 @@ const MOVES = {
   },
   "hip-thrust": {
     name: "Hip Thrust Machine",
+    cats: ["glutes"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=hip+thrust+machine+proper+form",
     tip: "Upper back on the pad, belt or pad across the hip crease, feet flat so the shins are vertical at the top. Drive through the heels until the hips are level with the knees, squeeze for a beat, lower under control. Chin tucked and ribs down: the movement is at the hips, not the lower back.",
   },
   "seated-calf-raise": {
     name: "Seated Calf Raises",
+    cats: ["calves"],
     weightMode: "free",
     video: "https://www.youtube.com/watch?v=JbyjNymZOt0",
     tip: "Full stretch at bottom, hard squeeze at top. Seated raises emphasize the soleus (deeper calf muscle underneath the gastrocnemius). Standing raises on power day hit the gastroc. Both days, both muscles.",
   },
   "suitcase-carry": {
     name: "Suitcase Carry",
+    cats: ["fullbody", "core"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=suitcase+carry+core+exercise+form",
     tip: "One weight, one side, walk without leaning. The obliques on the empty side are doing the work, fighting to keep you upright. This is direct anti-tilt training for the same lower back the back extensions are protecting. Switch hands each set.",
@@ -386,30 +445,35 @@ const MOVES = {
   // ----- first used on Calisthenics Push -----
   "pushup": {
     name: "Push-Ups",
+    cats: ["chest"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=push+up+proper+form",
     tip: "Hands under the shoulders, body in one line from heel to head. Elbows about 45 degrees from the ribs, not flared to 90. Too easy? Elevate the feet. Too hard? Hands on a bench.",
   },
   "bench-dip": {
     name: "Bench or Bar Dips",
+    cats: ["arms", "chest"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=parallel+bar+dips+form",
     tip: "Parallel bars if the park has them, a bench edge if not. Lean forward slightly for more chest, stay upright for more triceps. Stop when the upper arms hit parallel, going deeper wrecks shoulders.",
   },
   "diamond-pushup": {
     name: "Diamond Push-Ups",
+    cats: ["arms", "chest"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=diamond+push+up+form",
     tip: "Index fingers and thumbs touching under the sternum. This is your triceps work without a cable stack. Keep the elbows tucked tight to the body the whole way down.",
   },
   "archer-pushup": {
     name: "Archer Push-Ups",
+    cats: ["chest"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=archer+push+up+tutorial",
     tip: "Wide hands, shift onto one side as you lower, the other arm stays straight. The bridge to one-arm push-ups. Go slow, the straight arm wants to collapse.",
   },
   "superman": {
     name: "Superman Hold",
+    cats: ["back"],
     weightMode: "bw",
     trackMode: "time",
     video: "https://www.youtube.com/results?search_query=superman+exercise+lower+back",
@@ -417,6 +481,7 @@ const MOVES = {
   },
   "hollow-hold": {
     name: "Hollow Body Hold",
+    cats: ["core"],
     weightMode: "bw",
     trackMode: "time",
     video: "https://www.youtube.com/results?search_query=hollow+body+hold+tutorial",
@@ -424,6 +489,7 @@ const MOVES = {
   },
   "neck-isometrics": {
     name: "Neck Isometrics",
+    cats: ["neck"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=neck+isometric+exercises+for+neck+pain",
     tip: "Palm on the forehead, push the head into it without the head moving. Hold 10 seconds. Repeat on the back and each side. No load, no motion, no momentum.",
@@ -432,12 +498,14 @@ const MOVES = {
   // ----- first used on Calisthenics Pull -----
   "pullup-bw": {
     name: "BW Pull-Ups",
+    cats: ["back"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=strict+pull+up+form",
     tip: "Bodyweight version. Full hang at the bottom, chin clears the bar at the top, no kipping. Can't get the reps? Jump to the top and lower yourself as slowly as possible, which builds the strength faster than band assistance.",
   },
   "chinup-bw": {
     name: "Chin-Ups",
+    cats: ["back", "arms"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=chin+up+proper+form",
     tip: "Palms toward you, hands shoulder width. More biceps than a pull-up, which is the point on a day with no curls available.",
@@ -446,48 +514,56 @@ const MOVES = {
   // ----- first used on Calisthenics Legs -----
   "broad-jump": {
     name: "Broad Jumps",
+    cats: ["fullbody", "quads"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=broad+jump+technique",
     tip: "Swing the arms, jump forward for distance, land soft with bent knees. Replaces box jumps: same hip power, nothing to trip over. Reset fully between reps, this is a power exercise not conditioning.",
   },
   "bw-squat": {
     name: "Bodyweight Squats",
+    cats: ["quads", "glutes"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=bodyweight+squat+form",
     tip: "Feet shoulder width, sit back and down, knees tracking over the toes. If 30 is easy, slow the descent to a five count. Tempo turns an easy movement into real work without adding load.",
   },
   "single-leg-rdl": {
     name: "Single-Leg RDL",
+    cats: ["glutes"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=single+leg+romanian+deadlift+bodyweight",
     tip: "Hinge at the hip, back leg extends behind as a counterweight, spine stays long. Balance is part of the exercise. This is your hamstring and lower back work when there is no barbell.",
   },
   "bw-lunge": {
     name: "Walking Lunges",
+    cats: ["quads", "glutes"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=bodyweight+walking+lunge+form",
     tip: "Long step, back knee toward the floor, front shin close to vertical. Bodyweight version, so chase reps and control rather than load.",
   },
   "step-up": {
     name: "Step-Ups",
+    cats: ["quads", "glutes"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=step+up+exercise+form",
     tip: "Bench, box, or a park wall about knee height. Drive through the heel of the top foot, do not push off the trailing leg. Control the way down.",
   },
   "glute-bridge": {
     name: "Single-Leg Glute Bridge",
+    cats: ["glutes"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=single+leg+glute+bridge+form",
     tip: "One foot planted, other leg extended. Drive through the heel, squeeze at the top for a beat, lower under control. Ribs down so the lower back does not take over the movement.",
   },
   "bw-calf-raise": {
     name: "Single-Leg Calf Raise",
+    cats: ["calves"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=single+leg+calf+raise+form",
     tip: "One leg, off a step or curb if you have one, full stretch at the bottom and a hard squeeze at the top. Bodyweight on one leg is roughly what two legs loaded would give you.",
   },
   "wall-sit": {
     name: "Wall Sit",
+    cats: ["quads"],
     weightMode: "bw",
     trackMode: "time",
     video: "https://www.youtube.com/results?search_query=wall+sit+proper+form",
@@ -497,6 +573,7 @@ const MOVES = {
   // ----- first used on Calisthenics Full Body -----
   "burpee": {
     name: "Burpees",
+    cats: ["fullbody"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=burpee+proper+form",
     tip: "Chest to the floor, full stand at the top. Pace yourself, this is the conditioning piece. Skip the jump if the knees complain.",
@@ -505,18 +582,21 @@ const MOVES = {
   // ----- first used on Back & Core -----
   "dead-bug": {
     name: "Dead Bug",
+    cats: ["core"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=dead+bug+exercise+form",
     tip: "On your back, opposite arm and leg extend while the lower back stays glued to the floor. Slow. If the back lifts, shorten the range. Teaches the bracing that protects your spine under load.",
   },
   "bird-dog": {
     name: "Bird Dog",
+    cats: ["core", "back"],
     weightMode: "bw",
     video: "https://www.youtube.com/results?search_query=bird+dog+exercise+form",
     tip: "Hands and knees, opposite arm and leg extend to a straight line and hold two seconds. Hips stay square to the floor. Direct spinal stabilizer work, which is why it pairs with the back extensions.",
   },
   "decline-plate-crunch": {
     name: "Decline Plate Crunch",
+    cats: ["core"],
     weightMode: "free",
     video: "https://www.youtube.com/results?search_query=decline+weighted+crunch+proper+form",
     tip: "Feet hooked on a decline bench, plate hugged flat to the chest, never behind the head. Curl the ribs toward the pelvis, pause, lower for three counts and stop short of lying flat so the abs stay loaded. Log the plate's weight; log 0 until bodyweight is easy for 3 sets of 15. Eyes on the ceiling so the neck stays out of it.",
@@ -526,6 +606,7 @@ const MOVES = {
   // kb: true = a kettlebell move, so the Plates button stays off.
   "kb-goblet-squat": {
     name: "Goblet Squat",
+    cats: ["quads", "glutes"],
     weightMode: "free",
     kb: true,
     video: "https://www.youtube.com/results?search_query=kettlebell+goblet+squat+form",
@@ -533,6 +614,7 @@ const MOVES = {
   },
   "kb-press": {
     name: "Single-Arm KB Press",
+    cats: ["shoulders"],
     weightMode: "free",
     kb: true,
     video: "https://www.youtube.com/results?search_query=single+arm+kettlebell+press+form",
@@ -540,6 +622,7 @@ const MOVES = {
   },
   "kb-row": {
     name: "Single-Arm KB Row",
+    cats: ["back"],
     weightMode: "free",
     kb: true,
     video: "https://www.youtube.com/results?search_query=single+arm+kettlebell+row+bench+form",
@@ -547,6 +630,7 @@ const MOVES = {
   },
   "kb-floor-press": {
     name: "Single-Arm KB Floor Press",
+    cats: ["chest"],
     weightMode: "free",
     kb: true,
     video: "https://www.youtube.com/results?search_query=single+arm+kettlebell+floor+press",
@@ -554,6 +638,7 @@ const MOVES = {
   },
   "kb-clean": {
     name: "Kettlebell Clean",
+    cats: ["fullbody"],
     weightMode: "free",
     kb: true,
     video: "https://www.youtube.com/results?search_query=kettlebell+clean+technique",
@@ -561,6 +646,7 @@ const MOVES = {
   },
   "kb-reverse-lunge": {
     name: "Front-Rack Reverse Lunge",
+    cats: ["quads", "glutes"],
     weightMode: "free",
     kb: true,
     video: "https://www.youtube.com/results?search_query=kettlebell+front+rack+reverse+lunge",
@@ -568,6 +654,7 @@ const MOVES = {
   },
   "kb-getup": {
     name: "Turkish Get-Up",
+    cats: ["fullbody", "core"],
     weightMode: "free",
     kb: true,
     video: "https://www.youtube.com/results?search_query=turkish+get+up+step+by+step",
@@ -575,6 +662,7 @@ const MOVES = {
   },
   "kb-windmill": {
     name: "Kettlebell Windmill",
+    cats: ["core", "shoulders"],
     weightMode: "free",
     kb: true,
     video: "https://www.youtube.com/results?search_query=kettlebell+windmill+form",

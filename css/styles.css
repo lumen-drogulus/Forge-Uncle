@@ -1735,7 +1735,7 @@ body.sandbox .header-date { display: none; }
 .add-search {
   width: 100%;
   height: 44px;
-  margin: 2px 0 4px;
+  margin: 0 0 6px;
   padding: 0 12px;
   background: var(--bg-primary);
   border: 1px solid var(--border);
@@ -1746,12 +1746,31 @@ body.sandbox .header-date { display: none; }
   font-size: 16px;
 }
 .add-search:focus { border-color: var(--border-light); }
-.add-search {                                           /* stays put while the list scrolls */
+.add-head {                                             /* search + filters stay put while the list scrolls */
   position: sticky;
   top: -10px;
   z-index: 1;
-  box-shadow: 0 -12px 0 #14161A, 0 6px 0 #14161A;
+  padding: 2px 0 4px;
+  background: #14161A;
+  box-shadow: 0 -12px 0 #14161A;
 }
+.add-filters { display: flex; gap: 6px; }
+.add-select {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 8px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  outline: none;
+  color: var(--text-primary);
+  color-scheme: dark;
+  font-family: var(--font-body);
+  font-size: 14px;
+  text-overflow: ellipsis;
+}
+.add-select:focus { border-color: var(--border-light); }
 .add-row .ti-plus { color: var(--text-muted); font-size: 16px; }
 .add-row.taken { cursor: default; }
 .add-row.taken .pick-name { color: var(--text-muted); }

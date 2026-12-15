@@ -209,53 +209,145 @@
     return groups;
   }
 
-  function openAddSheet() {
-    if (!state.activeWorkoutLog) return;
-    const inPlan = {};
-    activeExercises().forEach(e => { inPlan[e.id] = true; });
-    const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-    const row = ex => {
-      const taken = inPlan[ex.id];
-      const sub = isCardio(ex) ? 'Time \u00b7 distance \u00b7 level' : `${ex.sets} \u00d7 ${shortReps(ex.reps)}`;
-      return `
-        <button class="pick-row add-row${taken ? ' taken' : ''}" data-name="${esc(ex.name.toLowerCase())}"
+  // ===== ADD EXERCISE SHEET: search, muscle group and workout filters (v0.40) =====
+  // Muscle groups come from `cats` on each move in data.js (a move can carry
+  // two, so dips turn up under Chest and Arms). Cardio is its own group, made
+  // here. A move with no tag falls into "Other", so it can't hide.
+  const CAT_LABELS = [
+    ['chest', 'Chest'], ['back', 'Back'], ['shoulders', 'Shoulders'], ['arms', 'Arms'],
+    ['quads', 'Quads'], ['glutes', 'Hips, glutes & hams'], ['calves', 'Calves & shins'],
+    ['core', 'Core'], ['neck', 'Neck'], ['fullbody', 'Full body'], ['cardio', 'Cardio'],
+    ['other', 'Other']
+  ];
+  const LIBRARY_DAY = 'more-moves';
+  let addFilter = { cat: '', day: '', q: '' };
+
+  function catsOf(ex) {
+    return isCardio(ex) ? ['cardio'] : (ex.cats && ex.cats.length ? ex.cats : ['other']);
+  }
+
+  // Every move once, as exDef() gives it (so the numbers shown are the numbers
+  // an added copy starts with): cardio, then every day's list, then the library.
+  function allAddMoves() {
+    const seen = {};
+    const out = [];
+    const take = e => { if (e && !seen[e.id]) { seen[e.id] = true; out.push(e); } };
+    (FORGE_DATA.cardio || []).forEach(take);
+    allMoveDefs().forEach(e => take(exDef(e.id)));
+    return out;
+  }
+
+  // One entry per workout, with every move on it at every size, then the
+  // library as "More moves". A move on several days is on each of them.
+  function addDays() {
+    const uniq = ids => ids.filter((id, i) => ids.indexOf(id) === i);
+    const days = FORGE_DATA.cycleDays.concat(Object.values(FORGE_DATA.alternates || {})).map(d => {
+      const w = FORGE_DATA.workouts[d.id];
+      return { id: d.id, name: d.name, ids: w ? uniq(w.exercises.map(e => e.id)) : [] };
+    }).filter(d => d.ids.length);
+    const lib = uniq((FORGE_DATA.library || []).map(e => e.id));
+    if (lib.length) days.push({ id: LIBRARY_DAY, name: 'More moves', ids: lib });
+    return days;
+  }
+
+  const addEsc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+
+  function addRowHtml(ex, inPlan) {
+    const taken = inPlan[ex.id];
+    const sub = isCardio(ex) ? 'Time · distance · level' : `${ex.sets} × ${shortReps(ex.reps)}`;
+    return `
+        <button class="pick-row add-row${taken ? ' taken' : ''}"
                 ${taken ? 'disabled' : `onclick="FORGE.addExercise('${ex.id}')"`}>
           <span class="pick-body">
             <span class="pick-name">${ex.name}</span>
-            <span class="pick-sub">${taken ? 'Already in today\u2019s list' : sub}</span>
+            <span class="pick-sub">${taken ? 'Already in today’s list' : sub}</span>
           </span>
           <i class="ti ti-${taken ? 'check' : 'plus'}"></i>
         </button>`;
-    };
+  }
+
+  // Redraws only the list, so the search box keeps its focus and the keyboard
+  // stays up while typing.
+  function renderAddList() {
+    const box = document.getElementById('add-list');
+    if (!box) return;
+    const f = addFilter;
+    const needle = f.q.trim().toLowerCase();
+    const inPlan = {};
+    activeExercises().forEach(e => { inPlan[e.id] = true; });
+    const hit = ex => !needle || ex.name.toLowerCase().indexOf(needle) !== -1;
+    let html = '';
+    let any = false;
+    if (f.cat || f.day) {
+      // A filtered list is flat. By workout it keeps the workout's order; by
+      // muscle group alone it is A to Z.
+      let list;
+      const day = f.day ? addDays().find(d => d.id === f.day) : null;
+      if (day) list = day.ids.map(exDef).filter(Boolean);
+      else list = allAddMoves().slice().sort((a, b) => a.name.localeCompare(b.name));
+      list = list.filter(ex => (!f.cat || catsOf(ex).indexOf(f.cat) !== -1) && hit(ex));
+      const catName = (CAT_LABELS.find(c => c[0] === f.cat) || [])[1];
+      const label = [day && day.name, catName].filter(Boolean).join(' · ');
+      if (list.length) {
+        any = true;
+        html = `<div class="add-group"><div class="sheet-section-label">${label}</div>${list.map(ex => addRowHtml(ex, inPlan)).join('')}</div>`;
+      }
+    } else {
+      addCatalog().forEach(g => {
+        const items = g.items.filter(hit);
+        if (!items.length) return;
+        any = true;
+        html += `<div class="add-group"><div class="sheet-section-label">${g.label}</div>${items.map(ex => addRowHtml(ex, inPlan)).join('')}</div>`;
+      });
+    }
+    box.innerHTML = html;
+    const empty = document.getElementById('add-empty');
+    if (empty) empty.hidden = any;
+  }
+
+  function openAddSheet() {
+    if (!state.activeWorkoutLog) return;
+    addFilter = { cat: '', day: '', q: '' };
+    const moves = allAddMoves();
+    const catOpts = CAT_LABELS.map(([key, label]) => {
+      const n = moves.filter(e => catsOf(e).indexOf(key) !== -1).length;
+      return n ? `<option value="${key}">${label} (${n})</option>` : '';
+    }).join('');
+    const dayOpts = addDays().map(d => `<option value="${d.id}">${addEsc(d.name)} (${d.ids.length})</option>`).join('');
     document.getElementById('info-panel-content').innerHTML = `
       <div class="info-panel-title">Add to today</div>
-      <input type="search" class="add-search" id="add-search" placeholder="Search moves" autocomplete="off"
-             enterkeyhint="search" oninput="FORGE.filterAdd(this.value)" aria-label="Search moves">
-      ${addCatalog().map(g => `
-        <div class="add-group">
-          <div class="sheet-section-label">${g.label}</div>
-          ${g.items.map(row).join('')}
-        </div>`).join('')}
-      <div class="sheet-note" id="add-empty" hidden>Nothing by that name.</div>
+      <div class="add-head">
+        <input type="search" class="add-search" id="add-search" placeholder="Search moves" autocomplete="off"
+               enterkeyhint="search" oninput="FORGE.filterAdd(this.value)" aria-label="Search moves">
+        <div class="add-filters">
+          <select class="add-select" id="add-cat" onchange="FORGE.setAddFilter()" aria-label="Filter by muscle group">
+            <option value="">All muscle groups</option>${catOpts}
+          </select>
+          <select class="add-select" id="add-day" onchange="FORGE.setAddFilter()" aria-label="Filter by workout">
+            <option value="">All workouts</option>${dayOpts}
+          </select>
+        </div>
+      </div>
+      <div id="add-list"></div>
+      <div class="sheet-note" id="add-empty" hidden>Nothing matches.</div>
     `;
+    renderAddList();
     showPanel('info-panel');
   }
 
   function filterAdd(q) {
-    const needle = String(q || '').trim().toLowerCase();
-    let any = false;
-    document.querySelectorAll('#info-panel-content .add-group').forEach(g => {
-      let shown = 0;
-      g.querySelectorAll('.add-row').forEach(r => {
-        const hit = !needle || r.dataset.name.indexOf(needle) !== -1;
-        r.hidden = !hit;
-        if (hit) shown++;
-      });
-      g.hidden = shown === 0;
-      if (shown) any = true;
-    });
-    const empty = document.getElementById('add-empty');
-    if (empty) empty.hidden = any;
+    addFilter.q = String(q || '');
+    renderAddList();
+  }
+
+  function setAddFilter() {
+    const cat = document.getElementById('add-cat');
+    const day = document.getElementById('add-day');
+    addFilter.cat = cat ? cat.value : '';
+    addFilter.day = day ? day.value : '';
+    renderAddList();
+    const panel = document.getElementById('info-panel');
+    if (panel) panel.scrollTop = 0;
   }
 
   function addExercise(id) {
@@ -742,6 +834,9 @@ Store.saveActiveWorkout({
   // jumping a version. Add a new entry at the top for every release that has
   // notes; a release without notes adds nothing and shows nothing.
   const RELEASES = [
+    { id: 'v0.40', items: [
+      ['Find a move by muscle group or workout', 'Add exercise has two dropdowns under the search box. One picks a muscle group (Chest, Back, Arms, Quads and so on), the other a workout (Push A, Legs A and so on), each with a count. Pick one to see just those moves. Search still works on top of either.'],
+    ] },
     { id: 'v0.39', items: [
       ['Add a set', 'Done every planned set of a move and want one more? Tap Add a set under Next exercise. It starts your rest timer, and the extra set is logged like any other. Add as many as you like. Cancel extra set backs out if you change your mind. Once a move has more than four sets, the row shows the latest four.'],
     ] },
@@ -4753,6 +4848,7 @@ Store.saveActiveWorkout({
     toggleRestVibrate,
     openAddSheet,
     filterAdd,
+    setAddFilter,
     addExercise,
     removeAdded,
     exportData,
