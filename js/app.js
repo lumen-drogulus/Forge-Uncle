@@ -742,6 +742,9 @@ Store.saveActiveWorkout({
   // jumping a version. Add a new entry at the top for every release that has
   // notes; a release without notes adds nothing and shows nothing.
   const RELEASES = [
+    { id: 'v0.39', items: [
+      ['Add a set', 'Done every planned set of a move and want one more? Tap Add a set under Next exercise. It starts your rest timer, and the extra set is logged like any other. Add as many as you like. Cancel extra set backs out if you change your mind. Once a move has more than four sets, the row shows the latest four.'],
+    ] },
     { id: 'v0.38', items: [
       ['Neck work is out', 'No pre-made workout has neck moves now. Each slot got a move that fits its day: lateral raises on Push A (Overhead Tricep Extension takes their old Extended spot), cable lateral raises on Push B, dead bugs on Pull A, Pallof press on Pull B, tibialis raises on Legs A, reverse crunches on Legs B, core work on the calisthenics days, and rear delt flyes and hip thrusts on Back & Core.'],
       ['Neck moves still there', 'All four neck moves are in Add exercise under More moves. Your history and records for them are untouched.'],
@@ -1869,6 +1872,14 @@ Store.saveActiveWorkout({
     return set.weight;
   }
 
+  // Sets in play for a move today: the program's number plus any added with
+  // Add a set (v0.39). The extra count lives on the move's entry in the active
+  // log as `moreSets`; the sets themselves are saved in `sets` like any other.
+  // Only the latest MAX_SET_TILES show, so a long run of extras never squeezes
+  // the row.
+  const MAX_SET_TILES = 4;
+  function slotCount(ex, log) { return ex.sets + ((log && log.moreSets) || 0); }
+
   function renderExercise(el) {
     const day = activeDay();
     const workout = FORGE_DATA.workouts[day.id];
@@ -1886,12 +1897,14 @@ Store.saveActiveWorkout({
     const trendData = historyTrend(ex.id);
 
     // Determine number of sets (for 'to failure' exercises, use the defined sets count)
-    const numSets = ex.sets;
+    const numSets = slotCount(ex, log);
     const currentSet = state.currentSetIndex;
+    // An extra slot that is open and empty can be cancelled (v0.39)
+    const openExtra = (log.moreSets || 0) > 0 && log.sets.length >= ex.sets && log.sets.length < numSets;
 
-    // Build set indicators
+    // Build set indicators (the latest MAX_SET_TILES, v0.39)
     let setIndicators = '';
-    for (let s = 0; s < numSets; s++) {
+    for (let s = Math.max(0, numSets - MAX_SET_TILES); s < numSets; s++) {
       const loggedSet = log.sets[s];
       let cls = 'set-indicator';
       if (loggedSet) cls += ' done';
@@ -2029,6 +2042,7 @@ Store.saveActiveWorkout({
         <button class="save-set-btn ${typeClass}" onclick="FORGE.finishExercise()">
           ${state.currentExerciseIndex < totalExercises - 1 ? 'Next exercise' : 'Finish last exercise'} <i class="ti ti-arrow-right"></i>
         </button>
+        <button class="skip-btn add-set-btn" onclick="FORGE.addSet()"><i class="ti ti-plus"></i> Add a set</button>
       ` : `
         ${hasBWModes ? `
           <div class="bw-toggle ${typeClass}" id="bw-toggle">
@@ -2102,8 +2116,37 @@ Store.saveActiveWorkout({
           <span class="save-sub">${state.editingSetIndex !== null ? `SET ${state.editingSetIndex + 1}` : `${currentSet + 1} / ${numSets}`}</span>
         </button>
         ${state.editingSetIndex !== null ? `<button class="skip-btn cancel-edit-btn" onclick="FORGE.cancelEdit()">Cancel edit</button>` : ''}
+        ${openExtra && state.editingSetIndex === null ? `<button class="skip-btn add-set-btn" onclick="FORGE.cancelExtraSet()">Cancel extra set</button>` : ''}
       `}
     `;
+  }
+
+  // ===== ADD A SET (v0.39) =====
+  // From the "Next exercise" screen: opens one more slot for this move, today
+  // only, and starts the rest timer (the last planned set never started one).
+  // Any number can be added, one tap each.
+  function addSet() {
+    const ex = activeExercises()[state.currentExerciseIndex];
+    const log = state.activeWorkoutLog && state.activeWorkoutLog.exercises[state.currentExerciseIndex];
+    if (!ex || !log || isCardio(ex)) return;
+    log.moreSets = (log.moreSets || 0) + 1;
+    state.editingSetIndex = null;
+    state.currentSetIndex = log.sets.length;
+    renderExercise(document.getElementById('main-content'));
+    startTimer(ex.rest);   // after the render, so the timer box exists to update
+    persistWorkoutState();
+  }
+
+  // Back out of an extra slot that has no set in it yet.
+  function cancelExtraSet() {
+    const ex = activeExercises()[state.currentExerciseIndex];
+    const log = state.activeWorkoutLog && state.activeWorkoutLog.exercises[state.currentExerciseIndex];
+    if (!ex || !log || !(log.moreSets > 0) || log.sets.length >= slotCount(ex, log)) return;
+    log.moreSets--;
+    if (!log.moreSets) delete log.moreSets;
+    stopTimer();
+    renderExercise(document.getElementById('main-content'));
+    persistWorkoutState();
   }
 
   // ===== SET LOGGING =====
@@ -2160,7 +2203,7 @@ Store.saveActiveWorkout({
     stopStopwatch();
 
     // Auto-start rest timer after saving a set (if not the last set)
-    if (state.currentSetIndex < ex.sets) {
+    if (state.currentSetIndex < slotCount(ex, log)) {
       startTimer(ex.rest);
     }
 
@@ -2548,8 +2591,11 @@ Store.saveActiveWorkout({
     const durationMs = state.workoutStartTime ? Date.now() - state.workoutStartTime : 0;
     const durationMin = Math.round(durationMs / 60000);
     const completedAt = new Date().toISOString();
+    // moreSets (Add a set, v0.39) only steers the screen during the session;
+    // the sets that were done are in `sets`, so it isn't saved.
     const logEntry = {
       ...state.activeWorkoutLog,
+      exercises: state.activeWorkoutLog.exercises.map(({ moreSets, ...rest }) => rest),
       completedAt: completedAt,
       durationMin: durationMin
     };
@@ -4676,6 +4722,8 @@ Store.saveActiveWorkout({
     backToOverview,
     skipExercise,
     saveSet,
+    addSet,
+    cancelExtraSet,
     editSet,
     updateSet,
     cancelEdit,

@@ -1149,6 +1149,7 @@ button { font: inherit; color: inherit; }
 .up-next-name { flex: 1; min-width: 0; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .up-next-detail { flex-shrink: 0; }
 .cancel-edit-btn { width: 100%; margin-top: -6px; }
+.add-set-btn { width: 100%; margin-top: 10px; }
 
 /* the generic number input (Settings still uses it) */
 .weight-input {
