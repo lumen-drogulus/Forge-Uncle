@@ -834,6 +834,11 @@ Store.saveActiveWorkout({
   // jumping a version. Add a new entry at the top for every release that has
   // notes; a release without notes adds nothing and shows nothing.
   const RELEASES = [
+    { id: 'v0.41', items: [
+      ['20 new moves', 'Common gym moves that were missing, all in Add exercise under More moves, each with an animated demo: Conventional Deadlift, Front Squat, Hack Squat, Dumbbell Bench Press, Machine Chest Press, Pec Deck, Seated Dumbbell Shoulder Press, Machine Shoulder Press, Reverse Pec Deck, Neutral-Grip Lat Pulldown, T-Bar / Machine Row, Single-Arm Dumbbell Row, Straight-Arm Pulldown, Dumbbell Curls, Cable Curl, Dumbbell Reverse Lunge, Cable Glute Kickback, Leg Press Calf Raise, Plank and Side Plank. Planks log time, like dead hangs.'],
+      ['Rowing machine', 'A new cardio option. Log distance in meters and the damper setting.'],
+      ['One rename', 'The bodyweight Walking Lunges are now Bodyweight Walking Lunges, so they don\u2019t share a name with the dumbbell version. History and records are untouched.'],
+    ] },
     { id: 'v0.40', items: [
       ['Find a move by muscle group or workout', 'Add exercise has two dropdowns under the search box. One picks a muscle group (Chest, Back, Arms, Quads and so on), the other a workout (Push A, Legs A and so on), each with a count. Pick one to see just those moves. Search still works on top of either.'],
     ] },
