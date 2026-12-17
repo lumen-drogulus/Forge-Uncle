@@ -2,7 +2,7 @@
 (function (F) {
 "use strict";
 if (!F) return;
-const { B, D2R, EASE, HEAD, HEM, LIGHT, MUS_SIDE, P, SHORTS_FRONT_POLY, SHORTS_SIDE, SHORTS_SIDE_POLY, SVGNS, TONES, TORSO_3D, TORSO_FRONT, TORSO_FRONT_R, TORSO_SIDE, TORSO_SIDE_DENSE, WAIST, a3, add, add2, angOf, angle3, blob, calibrate3, camera3, capsule, capsuleCut, circle, clamp, clipHalf, cross, cueLine, d3, dir, dot, draw3D, drawFront, drawSide, dumbbellAlong, dumbbellSide, el, floorEls, floorShadow, frameOf, hexEnd, hull2, ik3, jointAngle, l3, legIK, len, lerp, lerpObj, line, m3, make, mix3, mul, n3, nrm, paint, painter, poly, protractor, pth, r1, rectAlong, rectPath, rot, roundRect, s3, sampleCR, soleY, solve3, solveFront, solveSide, spindle, sub, tilt3, update, x3 } = F.lib;
+const { B, D2R, EASE, FACE, FIST, FSCALE, HAIR, HAIR_F, HEAD, HEAD2, HEAD_CLEAN, HEAD_F, HEM, LIGHT, MUS_SIDE, NECK, P, PROF, SEX, SHOE, SHORTS_F, SHORTS_FRONT_POLY, SHORTS_SIDE, SHORTS_SIDE_POLY, SOLE, SSP, SVGNS, TAIL_F, TAIL_HI, TONES, TOP_F, TORSO_3D, TORSO_FRONT, TORSO_FRONT_R, TORSO_SIDE, TORSO_SIDE_DENSE, TORSO_SIDE_F, TS, TSD_F, WAIST, a3, add, add2, angOf, angle3, bendSin, blob, calibrate3, camera3, capsule, capsuleCut, circle, clamp, clipHalf, cross, cueLine, d3, dir, dot, draw3D, drawFront, drawSide, dumbbellAlong, dumbbellSide, el, faceEls, farmFs, fistLines, fistPiece, flankOf, floorEls, floorShadow, footFrame, frameOf, headShape, hexEnd, hull2, ik3, jointAngle, l3, legIK, len, lerp, lerpObj, limbPath, limbSet, line, m3, make, mix3, mul, n3, nrm, paint, painter, poly, protractor, pth, r1, rectAlong, rectPath, rot, roundRect, s3, sampleCR, shoeEls, soleY, solve3, solveFront, solveSide, spindle, sub, tailEls, thighFs, tilt3, torsoLines, uarmFs, update, x3 } = F.lib;
 /* =========================================================
    The five movements
    ========================================================= */
@@ -19,7 +19,7 @@ const FIGS = [];
   const midfoot = ANK[0] + 5.5;
   const kneeBottom = solveSide(bot, "ankleN", hands).kneeN[1];
   FIGS.push({
-    id: "bb-back-squat", name: "Barbell Back Squat", tone: "power", day: "Legs A", code: "L1", view: "SIDE",
+    id: "bb-back-squat", name: "Barbell Back Squat", tone: "power", day: "Legs A", view: "SIDE",
     tip: "Primary lower body strength marker. Full depth (hip crease at or below knee level). Brace hard before each rep. Controlled descent, powerful drive out of the hole. Feet roughly shoulder width, toes pointed slightly out.",
     video: "https://www.youtube.com/watch?v=ultWZbUMPL8",
     frame: { k: 1.2, cx: 150, cy: 186 },
@@ -293,13 +293,13 @@ const FIGS = [];
   // crown height at the tallest point of the stride
   let TALL = 1e9; for (let i = 0; i < 60; i++) { const J = solveSide(place(i / 60), "hip"); TALL = Math.min(TALL, J.H([0, -11])[1]); }
   FIGS.push({
-    id: "farmer-carry", name: "Farmer Carry", tone: "power", day: "Legs A", code: "L1", view: "SIDE",
+    id: "farmer-carry", name: "Farmer Carry", tone: "power", day: "Legs A", view: "SIDE",
     tip: "Log the weight in ONE hand. Heavy dumbbells or handles, ribs down, shoulders back, walk tall and controlled. Grip usually quits first, which is the training effect. Nothing after this needs your grip, so empty the tank.",
     video: "https://www.youtube.com/results?search_query=farmer+carry+proper+form",
     frame: { k: 1.16, cx: 150, cy: 184 },
     procedural: true,
     period: YD_TIME,
-    seqLabels: [{ label: "Walk 40 yd", dur: YD_TIME }],
+    seqLabels: [{ label: "Walk for time", dur: YD_TIME }],
     muscles: { forearms: 1, traps: 1, core: 0.55 },
     build(_pose, ctx) {
       const ph = (ctx.time / CYCLE) % 1;
@@ -316,7 +316,7 @@ const FIGS = [];
       // redraw near hand over the dumbbell handle so the grip reads
       els.push(pth(capsule(J.wristN, add(J.gripN, mul(J.faDirN, 2)), 3.3, 3.1), "body", "fill:#9197A0"));
       const yd = Math.min(40, Math.floor((ctx.time % YD_TIME) / YD_TIME * 41));
-      return { els, J, labels: [{ at: [HX + 40, TALL - 4], text: "WALK TALL", on: Math.abs(head[1] - TALL) < 1.2, anchor: "end" }], yd, count: `${String(yd).padStart(2, "0")} / 40 YD`, tempoLabel: `Walk · ${yd} / 40 yd` };
+      return { els, J, labels: [{ at: [HX + 40, TALL - 4], text: "WALK TALL", on: Math.abs(head[1] - TALL) < 1.2, anchor: "end" }], yd, count: `0:${String(Math.floor(ctx.time % YD_TIME * 40 / YD_TIME)).padStart(2, "0")} / 0:40`, tempoLabel: `Walk · ${Math.floor(ctx.time % YD_TIME * 40 / YD_TIME)} s` };
     },
     ghostTime: CYCLE * 0.5,
   });
@@ -516,7 +516,7 @@ const SET2 = [];
   };
   const hands = J => { const h = J.T([-0.02, -10]); return { N: { at: h, pref: [0.3, 1] }, F: { at: h, pref: [0.3, 1] } }; };
   SET2.push({
-    id: "leg-press", name: "Leg Press", tone: "power", day: "Legs A", code: "L1", view: "SIDE",
+    id: "leg-press", name: "Leg Press", tone: "power", day: "Legs A", view: "SIDE",
     tip: "Feet high and wide for more glute and hamstring emphasis, or centered for quad emphasis. Full range of motion, knees tracking over toes. Don't lock out at the top.",
     video: "https://www.youtube.com/watch?v=IZxyjW7MPJQ",
     frame: { k: 1.02, cx: 156, cy: 164 },
@@ -3342,7 +3342,7 @@ const holdClock = (a, holdIdx, secs) => (a.i < holdIdx ? 0 : a.i > holdIdx ? sec
   const HIP_LO = 8.4 + Math.sqrt((LEGLEN - 1.4) ** 2 - (STEP / 2 + 1) ** 2), HIP_HI = HIP_LO + 1.6;
   holdMove({
     id: "suitcase-carry", view: "FRONT", cam, frame: { k: 1.15, cx: 150, cy: 166 }, shadowR: 34, shadowFlat: 0.16,
-    phases: [{ label: "Walk 40 yd", dur: YD_TIME, effort: 1 }],
+    phases: [{ label: "Walk for time", dur: YD_TIME, effort: 1 }],
     muscles: { core: 1, forearmsR: 1, traps: 0.35 },
     spec: (a, t) => {
       const ph = (t / CYCLE) % 1;
@@ -3372,8 +3372,8 @@ const holdClock = (a, holdIdx, secs) => (a.i < holdIdx ? 0 : a.i > holdIdx ? sec
           { at: [shR[0] + 24, y + 3], text: "LEVEL", on: true, anchor: "start" },
           { at: [mid[0] + 4, crown[1] - 10], text: "NO LEAN", on: false, anchor: "start" },
         ],
-        count: `${String(yd).padStart(2, "0")} / 40 YD`,
-        tempoLabel: `Walk · ${yd} / 40 yd`,
+        count: `0:${String(Math.floor(ctx.time % YD_TIME * 40 / YD_TIME)).padStart(2, "0")} / 0:40`,
+        tempoLabel: `Walk · ${Math.floor(ctx.time % YD_TIME * 40 / YD_TIME)} s`,
       };
     },
   });

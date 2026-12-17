@@ -58,3 +58,19 @@
 .ffig-views button + button::before { content: "·"; margin-right: 6px; color: var(--text-faint); }
 .ffig-views button[aria-pressed="true"] { color: var(--acc); }
 .ffig-views button:focus-visible { outline: 1px solid var(--acc); outline-offset: -2px; }
+
+/* round 3 pilot additions */
+.ffig .hair { fill: #2A2D32; stroke: var(--plate); stroke-width: 1; stroke-linejoin: round; }
+.ffig .sole { fill: #B4BAC2; stroke: var(--plate); stroke-width: 1; stroke-linejoin: round; }
+.ffig .sole-far { fill: #5A5F67; }
+.ffig .lace { fill: none; stroke: #7C828B; stroke-width: 1; stroke-linecap: round; }
+.ffig .lace-far { stroke: #474B52; }
+.ffig .crease { fill: none; stroke: #5E646C; stroke-width: .8; stroke-linecap: round; stroke-linejoin: round; }
+.ffig .crease-far { stroke: #33373C; }
+.ffig .ear-line { fill: #7C828B; stroke: #5E646C; stroke-width: .8; }
+.ffig .eye { fill: none; stroke: #2A2D32; stroke-width: 1.3; stroke-linecap: round; }
+.ffig .under { fill: var(--plate); stroke: var(--plate); stroke-width: 2.6; stroke-linejoin: round; }
+.ffig .nostroke { stroke: none; }
+.ffig .hair-tie { fill: #8A9099; stroke: var(--plate); stroke-width: .8; }
+.ffig .top-f { stroke: var(--plate); stroke-width: 1.1; }
+.ffig .hairtail { stroke: var(--plate); stroke-width: 1; stroke-linejoin: round; }
