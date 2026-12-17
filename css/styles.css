@@ -239,13 +239,6 @@ button { font: inherit; color: inherit; }
   text-wrap: balance;
 }
 .ro-name.long { font-size: 46px; }
-.ro-code {
-  font-family: var(--font-mono);
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--acc);
-}
 .ro-meta {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -336,14 +329,6 @@ button { font: inherit; color: inherit; }
   color: var(--text-primary);
   cursor: pointer;
   text-align: left;
-}
-.dp-code {
-  padding: 2px 6px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--acc);
-  background: var(--acc-tint);
 }
 .dp-name {
   flex: 1;
@@ -477,24 +462,6 @@ button { font: inherit; color: inherit; }
 }
 .start-btn .ti { font-size: 22px; }
 .start-btn:active { filter: brightness(0.92); }
-.rest-link-btn {
-  height: 56px;
-  padding: 0 14px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 15px;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.rest-link-btn .ti { font-size: 16px; }
 
 .resume-card {
   display: flex;
@@ -846,7 +813,6 @@ button { font: inherit; color: inherit; }
   text-align: left;
 }
 .pick-row.selected { background: var(--bg-elevated); }
-.pick-row .cal-code { font-size: 11px; min-width: 30px; text-align: center; line-height: 18px; }
 .pick-body { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .pick-name { font-size: 15px; font-weight: 600; }
 .pick-sub { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); text-transform: uppercase; }
@@ -996,7 +962,6 @@ button { font: inherit; color: inherit; }
 .stat-detail { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .set-label { font-family: var(--font-mono); font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--text-muted); }
-.bw-toggle { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--radius); }
 .bw-btn {
   height: 40px;
   background: none;
@@ -1008,7 +973,6 @@ button { font: inherit; color: inherit; }
   color: var(--text-muted);
   cursor: pointer;
 }
-.bw-toggle .bw-btn:last-child { border-right: none; }
 .bw-btn.active { background: var(--bg-elevated); color: var(--acc); box-shadow: inset 0 -2px 0 var(--acc); }
 
 .load-block { display: flex; flex-direction: column; gap: 8px; }
@@ -1051,6 +1015,22 @@ button { font: inherit; color: inherit; }
 .load-input:focus { color: var(--acc); }
 .load-total { margin-top: 4px; font-family: var(--font-mono); font-size: 12px; letter-spacing: 1px; color: var(--text-muted); white-space: nowrap; }
 .load-total b { color: var(--acc); font-weight: 700; }
+/* Bodyweight moves (v0.49): one signed number. The readout says which side of zero. */
+.bw-readout { margin-top: 4px; font-family: var(--font-mono); font-size: 13px; font-weight: 700; letter-spacing: 1px; color: var(--acc); white-space: nowrap; }
+.bw-readout.need { color: var(--text-secondary); font-weight: 500; font-size: 12px; }
+.bw-readout.flash { color: var(--red); animation: bw-shake .3s; }
+@keyframes bw-shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+/* v0.49.1: a full-width row right under the weight box, big and lit, so it's
+   plain that one must be picked, and easy to hit with the keyboard up. */
+.bw-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; scroll-margin-bottom: calc(var(--kb, 0px) + 16px); }
+.bw-sign[hidden] { display: none; }
+.bw-sign-btn { height: 56px; background: var(--acc-tint); border: 2px solid var(--acc); border-radius: var(--radius); color: var(--acc); font-family: var(--font-mono); font-size: 16px; font-weight: 800; letter-spacing: 1px; cursor: pointer; touch-action: manipulation; }
+/* Lit and pulsing while a pick is needed; after, the pick is filled and the other dims. */
+.bw-sign.need .bw-sign-btn { animation: bw-glow 1.2s ease-in-out infinite alternate; }
+.bw-sign:not(.need) .bw-sign-btn { background: none; border-color: var(--border); color: var(--text-muted); }
+.bw-sign .bw-sign-btn.on { background: var(--acc); border-color: var(--acc); color: var(--bg-primary); }
+@keyframes bw-glow { from { box-shadow: 0 0 0 0 var(--acc-tint); } to { box-shadow: 0 0 0 4px var(--acc-tint); } }
+@media (prefers-reduced-motion: reduce) { .bw-sign.need .bw-sign-btn { animation: none; } }
 .load-bw { font-family: var(--font-mono); font-weight: 800; font-size: 56px; line-height: 1.15; color: var(--text-secondary); }
 .reps-row { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .reps-input {
@@ -1333,7 +1313,7 @@ button { font: inherit; color: inherit; }
 .hist-list .hist-row {
   height: 44px;
   display: grid;
-  grid-template-columns: 58px 30px minmax(0, 1fr) auto;
+  grid-template-columns: 58px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 6px;
   padding: 0 8px;
@@ -1349,7 +1329,7 @@ button { font: inherit; color: inherit; }
 .hist-row.active { background: var(--bg-elevated); }
 .hist-row-date { color: var(--text-secondary); }
 .hist-row.active .hist-row-date { color: var(--text-primary); }
-.hist-row-code { font-size: 10px; font-weight: 700; }
+.hist-row-code { font-size: 10px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hist-row-top { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hist-row-vol { color: var(--text-secondary); text-align: right; }
 
@@ -1419,6 +1399,8 @@ button { font: inherit; color: inherit; }
 .plate-hint { text-align: center; font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); margin-bottom: 14px; }
 .plate-hint.plate-miss { color: var(--acc); }
 .plate-btn-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin-bottom: 10px; }
+.plate-btn-row.kg7 { grid-template-columns: repeat(7, minmax(0, 1fr)); }   /* v0.45: the kg set has seven plates */
+.plate-btn-row.kg7 .plate-btn { font-size: 14px; padding: 0; }
 .plate-btn {
   height: 48px;
   background: none;
@@ -1696,6 +1678,41 @@ body.sandbox .header-date { display: none; }
 .release-btn:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .release-overlay { animation: none; } .release-overlay.closing { transition: none; } }
 
+/* ===== v0.43: the first-run quiz (reuses the What's new overlay and card) ===== */
+.quiz-card { display: flex; flex-direction: column; }
+.quiz-dots { display: flex; gap: 6px; margin-bottom: 14px; }
+.quiz-dot { flex: 1; height: 3px; background: var(--rule); border-radius: 2px; }
+.quiz-dot.on { background: var(--amber); }
+.quiz-sub { margin: -4px 0 14px; font-size: 14px; line-height: 1.45; color: var(--text-secondary); }
+.quiz-about { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: #C9CDD2; }
+.quiz-opts { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.quiz-opts.quiz-row { flex-direction: row; }
+.quiz-opt {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  min-height: 56px; padding: 12px 14px; text-align: left;
+  background: var(--bg-elevated, #1D2025); color: var(--text-primary);
+  border: 1px solid var(--rule); border-radius: var(--radius); cursor: pointer;
+}
+.quiz-row .quiz-opt { flex: 1; align-items: center; justify-content: center; padding: 0; min-width: 0; }
+.quiz-opt:active { border-color: var(--amber); }
+.quiz-opt:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+.quiz-opt-label { font-family: var(--font-display); font-weight: 600; font-size: 20px; letter-spacing: 0.3px; text-transform: uppercase; }
+.quiz-opt-sub { font-size: 13px; color: var(--text-secondary); }
+.quiz-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
+.quiz-card .release-btn + .quiz-foot { margin-top: 12px; }
+.quiz-back, .quiz-skip {
+  height: 40px; padding: 0 4px; background: none; border: none; cursor: pointer;
+  font-family: var(--font-mono); font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--text-secondary);
+}
+.quiz-note { font-size: 12px; color: var(--text-muted); text-align: right; }
+.quiz-reason { margin: -6px 0 12px; font-size: 14px; line-height: 1.45; color: var(--amber); }
+.quiz-own { margin-top: 8px; justify-content: center; }
+.quiz-suggested { margin-left: 6px; padding: 1px 6px; font-family: var(--font-mono); font-size: 10px; letter-spacing: 1px; vertical-align: middle; color: #0E0F11; background: var(--amber); border-radius: 2px; }
+.fig-pick { display: flex; gap: 6px; }
+.fig-pick .vib-toggle, .program-goals .vib-toggle { min-width: 0; }
+.program-goals { display: flex; gap: 6px; margin-bottom: 8px; }
+.program-goals .action-btn { flex: 1; height: 40px; padding: 0 6px; justify-content: center; font-size: 13px; }
+
 /* ===== v0.32: add an exercise, cardio, vibration switch ===== */
 .add-ex-btn {
   width: 100%;
@@ -1787,3 +1804,40 @@ body.sandbox .header-date { display: none; }
 
 .vib-toggle { color: var(--text-muted); min-width: 92px; justify-content: center; }
 .vib-toggle.on { color: var(--text-primary); border-color: var(--border-light); }
+
+/* ===== CALENDAR MARKER (v0.48) =====
+   One mark: a check in the day's colour for a day worked out. */
+.day-mark {
+  width: 18px; height: 18px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  flex-shrink: 0; color: #0B0C0E; font-size: 12px; font-weight: 700;
+  background: var(--amber);
+}
+.day-mark .ti { font-size: 12px; line-height: 1; }
+.day-mark.pwr  { background: var(--amber); }
+.day-mark.hyp  { background: var(--cyan); }
+.day-mark.cal  { background: var(--green); }
+.day-mark.core { background: var(--violet); }
+.day-mark.kb   { background: var(--rose); }
+.cal-day .day-mark { margin: auto; margin-top: 2px; }
+.key-cell {
+  width: 30px; height: 24px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.cal-day:not([onclick]), div.wk-day { cursor: default; }
+.day-stat { padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.day-stat-head { display: flex; align-items: center; gap: 10px; }
+.day-stat-name { font-family: var(--font-display); font-size: 20px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+.day-stat-meta { font-family: var(--font-mono); font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--text-muted); margin: 4px 0 8px; }
+.day-stat-ex { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 14px; }
+.day-stat-ex-name { color: var(--text-primary); }
+.day-stat-ex-sets { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); text-align: right; }
+.day-stat-recap { margin-top: 10px; }
+
+/* Day picker rows (v0.48): a colour swatch where the code was. */
+.pick-tone { width: 10px; height: 10px; flex-shrink: 0; border-radius: 2px; background: var(--amber); }
+.pick-tone.hyp { background: var(--cyan); }
+.pick-tone.cal { background: var(--green); }
+.pick-tone.core { background: var(--violet); }
+.pick-tone.kb { background: var(--rose); }

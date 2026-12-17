@@ -157,10 +157,10 @@ const soleY = (J, s) => Math.max(J["heel" + s][1] + 4.2, J["toe" + s][1] + 2.6);
 // key light from upper front; each part is shaded across its own axis like a cylinder
 const LIGHT = nrm([0.7, -0.72]);
 const TONES = {
-  body:   [["0", "#AEB4BC"], [".42", "#8C929B"], ["1", "#555A62"]],
-  far:    [["0", "#62676F"], [".45", "#50555D"], ["1", "#363A40"]],
-  shorts: [["0", "#454A51"], [".45", "#31353B"], ["1", "#1E2125"]],
-  "shorts-far": [["0", "#2E3237"], [".5", "#25282D"], ["1", "#18191C"]],
+  body:   [["0", "#9AA0A8"], [".16", "#D3D8DE"], [".4", "#9AA0A8"], [".74", "#4C5158"], ["1", "#686D75"]],
+  far:    [["0", "#555A62"], [".18", "#6F747C"], [".45", "#50555D"], [".78", "#30343A"], ["1", "#3E4248"]],
+  shorts: [["0", "#3A3F46"], [".18", "#5A5F67"], [".45", "#31353B"], [".78", "#1A1C20"], ["1", "#2A2D32"]],
+  "shorts-far": [["0", "#2A2D32"], [".2", "#34383E"], [".5", "#25282D"], [".8", "#151619"], ["1", "#1F2125"]],
 };
 function painter(mus, ghost) {
   const defs = [], out = [];
@@ -225,6 +225,15 @@ function clipHalf(poly, f) {
 const WAIST = 0.25, HEM = 0.5;
 const TORSO_SIDE_DENSE = sampleCR(TORSO_SIDE);
 const SHORTS_SIDE_POLY = clipHalf(TORSO_SIDE_DENSE, p => WAIST - p[0]);
+/* v0.49 pilot: male and female bodies share bones and poses; only shapes differ */
+let SEX = "m";
+const TORSO_SIDE_F = [[-0.14,-5],[-0.1,-12.4],[0.03,-14.4],[0.18,-12.2],[0.34,-9.2],[0.55,-10.0],[0.76,-10.8],[0.92,-9.2],[1.01,-4.4],[1.02,1.6],[0.95,7.2],[0.87,10.2],[0.79,13.4],[0.71,13.0],[0.64,9.8],[0.46,9.0],[0.24,9.8],[0.06,10.9],[-0.08,6.4],[-0.14,1]];
+const TSD_F = sampleCR(TORSO_SIDE_F);
+const SHORTS_F = clipHalf(TSD_F, p => WAIST - p[0]);
+const TOP_F = clipHalf(clipHalf(TSD_F, p => p[0] - 0.6), p => 0.99 - p[0]);
+const TS = () => (SEX === "f" ? TORSO_SIDE_F : TORSO_SIDE);
+const SSP = () => (SEX === "f" ? SHORTS_F : SHORTS_SIDE_POLY);
+const NECK = () => (SEX === "f" ? 0.84 : 1);
 
 // two-bone leg: hip to ankle, knee on the side of pref. Returns thigh and shin angles.
 const angOf = v => Math.atan2(v[0], -v[1]) / D2R;
@@ -242,6 +251,98 @@ function protractor(Bj, A, C, r) {
   return `M${P(p1)}A${r} ${r} 0 0 ${cross(a, c) > 0 ? 1 : 0} ${P(p2)}`;
 }
 
+
+/* ---------- v0.49 pilot: anatomy pass (muscle-shaped limbs, fists, shoes, face) ---------- */
+// profile multipliers on the linear taper: [t along the bone, front flank, back flank]
+const PROF = {
+  thigh: [[-0.02,0.96,1.0],[0.12,1.06,1.12],[0.3,1.24,1.12],[0.5,1.28,1.02],[0.7,1.16,0.94],[0.86,0.94,0.88],[1.0,0.9,0.95]],
+  shin:  [[0,0.95,1.02],[0.1,0.9,1.26],[0.26,0.88,1.55],[0.42,0.86,1.38],[0.6,0.8,1.0],[0.82,0.78,0.82],[1.0,0.95,0.95]],
+  uarm:  [[-0.04,1.14,1.14],[0.1,1.1,1.14],[0.3,1.04,1.26],[0.55,1.28,1.1],[0.76,1.12,0.96],[0.92,0.9,0.88],[1.0,0.95,0.95]],
+  farm:  [[0,1.0,1.0],[0.15,1.28,1.16],[0.32,1.22,1.08],[0.55,1.0,0.92],[0.8,0.86,0.84],[1.0,0.92,0.92]],
+};
+// draw a set of [d, tone, A, B, r] pieces as one limb: outlines underneath, fills on top without strokes
+function limbSet(K, pieces, ghost) {
+  if (ghost) { for (const [d] of pieces) K.part(d, "ghost"); return; }
+  for (const [d] of pieces) K.part(d, "under");
+  for (const [d, tone, A, Bp, r] of pieces) K.shaded(d, tone, A, Bp, r, " nostroke");
+}
+const flankOf = (A, Bp, ref) => { const u = nrm(sub(Bp, A)), n = [-u[1], u[0]]; return dot(n, ref) >= 0 ? 1 : -1; };
+const bendSin = (A, Bj, C) => Math.abs(cross(nrm(sub(Bj, A)), nrm(sub(C, Bj))));
+const FSCALE = new Map([[PROF.thigh, [1.02, 0.88]], [PROF.shin, [0.88, 0.88]], [PROF.uarm, [0.8, 0.82]], [PROF.farm, [0.84, 0.84]]]);
+function limbPath(A, Bp, ra, rb, prof, fs) {
+  if (SEX === "f" && FSCALE.has(prof)) { const s = FSCALE.get(prof); ra *= s[0]; rb *= s[1]; }
+  const v = sub(Bp, A), d = len(v);
+  if (d < 0.5) return circle(A, Math.max(ra, rb));
+  const u = mul(v, 1 / d), n = [-u[1], u[0]], R = t => lerp(ra, rb, clamp(t, 0, 1));
+  const at = t => add(A, mul(v, t));
+  const f = prof.map(([t, fm]) => add(at(t), mul(n, fs * R(t) * fm)));
+  const b = prof.map(([t, , bm]) => add(at(t), mul(n, -fs * R(t) * bm)));
+  const cap = (C, r, along, from) => [0.5, 1, 1.5].map(k => { const a = k * Math.PI / 2; return add(C, add(mul(along, r * Math.sin(a)), mul(n, from * r * Math.cos(a)))); });
+  const t0 = prof[0][0], t1 = prof[prof.length - 1][0];
+  return blob(f.concat(cap(at(t1), R(1) * 0.94, u, fs), b.reverse(), cap(at(t0), R(0), mul(u, -1), -fs)));
+}
+// front flank of a limb: away from the bend when the joint is bent, else toward ref (the body's front)
+function thighFs(hip, knee, ankle, ref) { return bendSin(hip, knee, ankle) > 0.2 ? -flankOf(hip, knee, sub(ankle, knee)) : flankOf(hip, knee, ref); }
+function uarmFs(S, E, W, ref) { return bendSin(S, E, W) > 0.2 ? flankOf(S, E, sub(W, E)) : flankOf(S, E, ref); }
+function farmFs(S, E, W, ref) { return bendSin(S, E, W) > 0.2 ? flankOf(E, W, sub(S, E)) : flankOf(E, W, ref); }
+// foot frame from the solved ankle, heel and toe (heel = A - 2.5u + 4.2dn, toe = A + 14u + 5.6dn)
+function footFrame(A, H, T) {
+  const h = sub(H, A), t = sub(T, A), det = -72.8;
+  return { u: mul(sub(mul(h, 5.6), mul(t, 4.2)), 1 / det), dn: mul(add(mul(h, -14), mul(t, -2.5)), 1 / det) };
+}
+const SHOE = [[-5.4,-1.8],[-2.6,-0.8],[0.6,-1.4],[3.4,-3.0],[4.8,-2.0],[6.6,-0.2],[9.4,1.2],[12.4,1.9],[14.9,2.6],[16.7,3.9],[17.5,5.6],[17.1,7.2],[10,7.4],[2,7.4],[-6.2,7.4],[-7.2,5.4],[-7.0,2.0]];
+const SOLE = [[17.3,6.2],[17.4,7.4],[16.4,8.2],[12,8.4],[4,8.5],[-4,8.7],[-6.6,8.6],[-7.4,7.4],[-7.0,6.0],[-2,6.4],[4,6.8],[10,6.8],[15,6.6]];
+function shoeEls(K, A, H, T, far, ghost) {
+  const { u, dn } = footFrame(A, H, T), Q = ([x, y]) => add(A, add(mul(u, x), mul(dn, y)));
+  const tone = far ? "shorts-far" : "shorts";
+  K.shaded(blob(SHOE.map(Q)), tone, Q([-6, 3]), Q([16, 3]), 4.5);
+  if (ghost) return;
+  K.part(blob(SOLE.map(Q)), far ? "sole sole-far" : "sole");
+  const c = far ? "crease crease-far" : "crease";
+  K.part(`M${P(Q([4.9, -1.5]))}L${P(Q([3.9, -0.7]))}M${P(Q([6.0, 0.0]))}L${P(Q([5.0, 0.8]))}M${P(Q([7.8, 0.6]))}L${P(Q([7.2, 1.7]))}`, far ? "lace lace-far" : "lace");
+  K.part(`M${P(Q([-4.6, 0.4]))}Q${P(Q([-3.2, 4.0]))} ${P(Q([-1.0, 6.8]))}M${P(Q([12.8, 2.2]))}Q${P(Q([12.0, 4.6]))} ${P(Q([13.2, 6.8]))}`, c);
+}
+// a closed fist around the grip; u = forearm direction, the bar sits at the grip point
+const FIST = [[-0.6,3.0],[2.4,3.6],[5.4,4.1],[8.2,3.6],[9.6,1.4],[9.7,-1.3],[8.3,-3.6],[5.2,-4.0],[2.1,-3.4],[-0.6,-2.9]];
+function fistPiece(W, He, tone, ref) {
+  const u = nrm(sub(He, W)), n = [-u[1], u[0]], s = dot(n, ref) >= 0 ? 1 : -1;
+  const k = SEX === "f" ? 0.88 : 1.08, Q = ([x, y]) => add(W, add(mul(u, x * k), mul(n, s * y * k)));
+  return [blob(FIST.map(Q)), tone, Q([0, 0]), Q([9, 0]), 4];
+}
+function fistLines(K, W, He, tone, ref, ghost) {
+  const u = nrm(sub(He, W)), n = [-u[1], u[0]], s = dot(n, ref) >= 0 ? 1 : -1;
+  const k = SEX === "f" ? 0.88 : 1.08, Q = ([x, y]) => add(W, add(mul(u, x * k), mul(n, s * y * k)));
+  if (ghost) return;
+  const c = tone === "far" ? "crease crease-far" : "crease";
+  K.part([[1.6, 5.4], [-0.4, 9.3], [-2.2, 9.0]].map(([y, x1]) => `M${P(Q([5.4, y]))}L${P(Q([x1, y]))}`).join(""), c);
+  K.part(`M${P(Q([1.2, 3.1]))}Q${P(Q([4.8, 4.6]))} ${P(Q([7.2, 2.4]))}`, c); // thumb wrapping over the fingers
+}
+// face details in head coordinates (x forward, y down)
+const HEAD2 = [[-10,-1],[-9.2,-6],[-5.5,-10.2],[0,-11.6],[5,-10.3],[8.4,-6.8],[9.6,-3.4],[9.2,-1.8],[10.4,0.3],[12,2.6],[10.7,3.5],[10.5,4.6],[10.9,5.4],[10.1,6.2],[10.3,7.6],[9.1,9.2],[5,9.6],[1.4,7.6],[-3,7.8],[-7.4,5.4],[-9.6,2.6]];
+const HAIR = [[-10.3,-0.4],[-9.7,-6.4],[-5.9,-10.7],[0,-12.3],[5.5,-10.9],[8.7,-7.5],[7.8,-6.5],[4,-7.7],[0.4,-7.1],[-1.6,-4.6],[-2.2,-0.6],[-5.4,1.4],[-9.2,1.6]];
+const HEAD_F = [[-10,-1],[-9.2,-6],[-5.5,-10.2],[0,-11.6],[5,-10.3],[8.3,-6.8],[9.3,-3.4],[9.0,-1.8],[10.0,0.3],[11.2,2.4],[10.2,3.3],[10.1,4.5],[10.5,5.3],[9.8,6.1],[9.8,7.3],[8.5,8.7],[4.6,9.0],[1.4,7.4],[-3,7.8],[-7.4,5.4],[-9.6,2.6]];
+const HAIR_F = [[-10.4,1.2],[-10.2,-6.4],[-6.2,-11],[0,-12.6],[5.6,-11.2],[8.9,-7.4],[8.0,-6.0],[4.2,-7.9],[0.4,-7.4],[-1.4,-5],[-2.0,-0.8],[-4.4,1.6],[-8.6,2.4]];
+const TAIL_F = [[-9.6,-7.4],[-13.6,-6.2],[-16.4,-2.2],[-17,3.6],[-16,9.6],[-14.2,13.2],[-13.2,9.2],[-13.2,3.4],[-12.2,-1.6],[-9.8,-2.4]];
+let FACE = "none"; // "clean": profile and one eye line; "none": the app's plain head
+const HEAD_CLEAN = [[-10,-1.2],[-9.2,-6],[-5.5,-10.2],[0,-11.6],[5,-10.3],[8.4,-6.8],[9.4,-3.4],[9.3,-1.4],[10.9,1.6],[9.9,3.0],[10.0,4.8],[9.4,7.2],[7.2,9.0],[3.6,9.4],[0.6,7.6],[-3,7.8],[-7.4,5.4],[-9.6,2.6]];
+const TAIL_HI = [[-8.6,-9.6],[-12.8,-10.2],[-16.0,-8.0],[-17.6,-3.6],[-17.8,2.4],[-16.8,8.4],[-14.8,13.2],[-13.4,14.4],[-13.4,9.6],[-13.6,3.6],[-13.0,-1.6],[-11.0,-5.4]];
+const headShape = () => (FACE === "none" ? HEAD : SEX === "f" ? HEAD_F : HEAD_CLEAN);
+function tailEls(K, H, ghost) {
+  if (ghost || SEX !== "f") return;
+  K.part(blob(TAIL_HI.map(H)), "hair");
+}
+function faceEls(K, H, ghost) {
+  if (ghost) return;
+  if (SEX === "f") { K.part(blob(HAIR_F.map(H)), "hair"); K.part(circle(H([-10.0, -7.6]), 1.4), "hair-tie"); }
+  if (FACE === "none") return;
+  K.part(`M${P(H([5.8, -0.8]))}L${P(H([7.4, -0.7]))}`, "eye");
+}
+// a few anatomy lines on the side torso: pec edge, shoulder blade, collarbone
+function torsoLines(K, T2, ghost) {
+  if (ghost) return;
+  K.part(`M${P(T2([0.7, 11.6]))}Q${P(T2([0.66, 6]))} ${P(T2([0.74, 3]))}M${P(T2([0.88, -10.8]))}Q${P(T2([0.8, -8.4]))} ${P(T2([0.7, -9.6]))}M${P(T2([0.97, 2]))}L${P(T2([0.95, 7.4]))}`, "crease");
+}
+
 /* Emit the side-view body as paint elements, far side first.
    hooks: {back, afterFar, afterTorso, beforeNearArm, front} arrays of elements
    mus: {name: {o, glow}} ; ghost: outline only */
@@ -253,12 +354,11 @@ function drawSide(J, mus, hooks = {}, ghost = false) {
   const leg = (s, far) => {
     const hip = J.hip, knee = J["knee" + s], ankle = J["ankle" + s];
     const c = far ? "far" : "body";
-    K.shaded(capsule(hip, knee, 9.4, 5.8), c, hip, knee, 9.4);
-    const shinFill = ghost ? "" : K.across(c, knee, ankle, 5.8);
-    K.part(capsule(knee, ankle, 5.8, 3.6), c, shinFill);
-    if (!ghost) K.part(spindle(knee, ankle, 5.8, 3.6, 0.07, 0.6, -1, 1.15, 0.62), c + " calf", shinFill); // calf shares the shin's shading
-    K.shaded(capsule(J["heel" + s], J["toe" + s], 4.2, 2.6), c, J["heel" + s], J["toe" + s], 4.2);
-    if (!ghost) K.shaded(capsuleCut(hip, knee, 10.1, 6.5, HEM), far ? "shorts-far" : "shorts", hip, knee, 10);
+    const toeDir = footFrame(ankle, J["heel" + s], J["toe" + s]).u;
+    limbSet(K, [[limbPath(hip, knee, 9.4, 5.8, PROF.thigh, thighFs(hip, knee, ankle, toeDir)), c, hip, knee, 9.4],
+      [limbPath(knee, ankle, 5.8, 3.6, PROF.shin, flankOf(knee, ankle, toeDir)), c, knee, ankle, 5.8]], ghost);
+    shoeEls(K, ankle, J["heel" + s], J["toe" + s], far, ghost);
+    if (!ghost) K.shaded(capsuleCut(hip, knee, 10.6, 7.0, HEM), far ? "shorts-far" : "shorts", hip, knee, 10);
     if (!far) {
       K.muscle("quads", spindle(hip, knee, 9.4, 5.8, 0.16, 0.94, 1));
       K.muscle("hams", spindle(hip, knee, 9.4, 5.8, 0.22, 0.9, -1));
@@ -268,9 +368,9 @@ function drawSide(J, mus, hooks = {}, ghost = false) {
   const arm = (s, far) => {
     const c = far ? "far" : "body";
     const S = J.shoulder, E = J["elbow" + s], W = J["wrist" + s], Ge = J["handEnd" + s];
-    K.shaded(capsule(S, E, 6.1, 4.2), c, S, E, 6.1);
-    K.shaded(capsule(E, W, 4.2, 3.1), c, E, W, 4.2);
-    K.shaded(capsule(W, Ge, 3.3, 3.1), c, W, Ge, 3.3);
+    limbSet(K, [[limbPath(S, E, 6.1, 4.2, PROF.uarm, uarmFs(S, E, W, J.ant)), c, S, E, 6.1],
+      [limbPath(E, W, 4.2, 3.1, PROF.farm, farmFs(S, E, W, J.ant)), c, E, W, 4.2], fistPiece(W, Ge, c, J.ant)], ghost);
+    fistLines(K, W, Ge, c, J.ant, ghost);
     if (!far) {
       K.muscle("delts", spindle(S, E, 6.1, 4.2, -0.08, 0.46, 0, 1.1));
       K.muscle("reardelt", spindle(S, E, 6.1, 4.2, -0.04, 0.42, -1, 1.1));
@@ -290,17 +390,17 @@ function drawSide(J, mus, hooks = {}, ghost = false) {
   }
   if (!ghost) (hooks.afterFar || []).forEach(e => out.push(e));
   // neck, torso, shorts
-  K.shaded(capsule(J.neck, J.head, 4.6, 4.4), "body", J.neck, J.head, 4.6);
+  tailEls(K, J.H, ghost);
+  K.shaded(capsule(J.neck, J.head, 4.6 * NECK(), 4.4 * NECK()), "body", J.neck, J.head, 4.6);
   const top = J.T([1, 0]);
-  K.shaded(blob(TORSO_SIDE.map(J.T)), "body", J.hip, top, 12);
-  if (!ghost) K.part(poly(SHORTS_SIDE_POLY.map(J.T)), "shorts shorts-top", K.across("shorts", J.hip, top, 12));
+  K.shaded(blob(TS().map(J.T)), "body", J.hip, top, 12);
+  if (!ghost) K.part(poly(SSP().map(J.T)), "shorts shorts-top", K.across("shorts", J.hip, top, 12));
+  if (!ghost && SEX === "f") K.part(poly(TOP_F.map(J.T)), "shorts top-f", K.across("shorts", J.hip, top, 12));
+  torsoLines(K, J.T, ghost);
   for (const k in MUS_SIDE) K.muscle(k, blob(MUS_SIDE[k].map(J.T)));
   // head: bald, lit like a sphere
-  K.part(blob(HEAD.map(J.H)), "body", ghost ? "" : K.radial("body", J.H([1.5, 0]), 11));
-  if (!ghost) {
-    const ec = J.H([-1.6, 0.6]);
-    out.push({ tag: "ellipse", a: { cx: r1(ec[0]), cy: r1(ec[1]), rx: 1.5, ry: 2.4, transform: `rotate(${r1(J.headA)} ${r1(ec[0])} ${r1(ec[1])})`, class: "ear" } });
-  }
+  K.part(blob(headShape().map(J.H)), "body", ghost ? "" : K.radial("body", J.H([1.5, 0]), 11));
+  faceEls(K, J.H, ghost);
   if (!ghost) (hooks.afterTorso || []).forEach(e => out.push(e));
   leg("N", false);
   if (!ghost) (hooks.beforeNearArm || []).forEach(e => out.push(e));
@@ -607,6 +707,7 @@ function draw3D(J, cam, mus, items = [], ghost = false) {
   const farOf = S => d3(m3(J.lat, S === "R" ? 1 : -1), cam.toCam) < -0.7;
   const latTop = J.headLat || J.latTop || J.lat;
   const face = n3(x3(latTop, J.headDir));
+  const H3 = ([x, y]) => P(a3(J.head, a3(m3(face, x), m3(J.headDir, -y))));
   const out3s = S => m3(J.lat, S === "R" ? 1 : -1);
   // which flank (+1/-1, in spindle terms) of the projected segment A-B faces world direction w
   const sideTo = (A, Bp, w) => { const u = nrm(sub(Bp, A)), nn = [u[1], -u[0]], q = sub(P(a3(J.pelvis, m3(w, 10))), P(J.pelvis)); return dot(nn, q) >= 0 ? 1 : -1; };
@@ -627,11 +728,14 @@ function draw3D(J, cam, mus, items = [], ghost = false) {
   }
   const torsoDepth = bands.reduce((s, b) => s + b.depth, 0) / bands.length;
   item(torsoDepth, () => {
+    if (sideOn) tailEls(K, H3, ghost);
     const pb = P(J.pelvis), pt = P(J.T(1, 0, 0));
     if (sideOn) {
       const T2 = ([a, x]) => P(J.T(a, 0, x));
-      K.shaded(blob(TORSO_SIDE.map(T2)), "body", pb, pt, 12);
-      if (!ghost) K.part(poly(SHORTS_SIDE_POLY.map(T2)), "shorts shorts-top", K.across("shorts", pb, pt, 12));
+      K.shaded(blob(TS().map(T2)), "body", pb, pt, 12);
+      if (!ghost) K.part(poly(SSP().map(T2)), "shorts shorts-top", K.across("shorts", pb, pt, 12));
+      if (!ghost && SEX === "f") K.part(poly(TOP_F.map(T2)), "shorts top-f", K.across("shorts", pb, pt, 12));
+      torsoLines(K, T2, ghost);
       for (const k in MUS_SIDE) K.muscle(k, blob(MUS_SIDE[k].map(T2)));
       return;
     }
@@ -656,7 +760,7 @@ function draw3D(J, cam, mus, items = [], ghost = false) {
   // neck and head
   item(D(J.neck) + 0.5, () => {
     const a = P(J.neck), b = P(a3(J.neck, m3(J.headDir, 8)));
-    K.shaded(capsule(a, b, 5.4, 5.2), "body", a, b, 5.4);
+    K.shaded(capsule(a, b, 5.4 * NECK(), 5.2 * NECK()), "body", a, b, 5.4);
     if (mus.neck || mus.neckBack) {
       const u = nrm(sub(b, a)), nn = [u[1], -u[0]], f2 = sub(P(a3(J.neck, face)), a), sd = dot(nn, f2) >= 0 ? 1 : -1;
       if (mus.neck) K.muscle("neck", spindle(a, b, 5.4, 5.2, -0.1, 1.05, sd, 1.3));
@@ -664,14 +768,13 @@ function draw3D(J, cam, mus, items = [], ghost = false) {
     }
     // one flank of the neck (lateral flexion): neckSideR / neckSideL light the side toward that shoulder
     for (const [S, sg] of [["R", 1], ["L", -1]]) if (mus["neckSide" + S]) K.muscle("neckSide" + S, spindle(a, b, 5.4, 5.2, -0.1, 1.05, sideTo(a, b, m3(J.lat, sg)), 1.3));
+    if (sideOn) {
+      K.part(blob(headShape().map(H3)), "body", ghost ? "" : K.radial("body", H3([1.5, 0]), 11));
+      faceEls(K, H3, ghost);
+    }
   }, "neck");
   item(D(J.head), () => {
-    if (sideOn) {
-      const H3 = ([x, y]) => P(a3(J.head, a3(m3(face, x), m3(J.headDir, -y))));
-      K.part(blob(HEAD.map(H3)), "body", ghost ? "" : K.radial("body", H3([1.5, 0]), 11));
-      if (!ghost) { const e = H3([-1.6, 0.6]); out.push({ tag: "ellipse", a: { cx: r1(e[0]), cy: r1(e[1]), rx: 1.6, ry: 1.9, class: "ear" } }); }
-      return;
-    }
+    if (sideOn) return; // drawn with the neck
     if (!ghost) for (const sg of [1, -1]) {
       const e = P(a3(J.head, m3(latTop, sg * 9.2)));
       out.push({ tag: "ellipse", a: { cx: r1(e[0]), cy: r1(e[1]), rx: 1.8, ry: 2.4, class: "ear" } });
@@ -681,14 +784,41 @@ function draw3D(J, cam, mus, items = [], ghost = false) {
   }, "head");
 
   // limbs, one item per segment
+  const fwd2 = sub(P(a3(J.pelvis, m3(J.ant, 10))), P(J.pelvis));
   for (const S of ["R", "L"]) {
     const sh = J["sh" + S], el_ = J["elbow" + S], wr = J["wrist" + S], he = J["handEnd" + S];
     const hip = J["hip" + S], kn = J["knee" + S], an = J["ankle" + S];
     const far = farOf(S), tone = far ? "far" : "body";
     const M = (name, d) => { const m = !far && musOn(name, S); if (m) K.muscle(m, d); };
+    if (sideOn) {
+      item((D(sh) + D(wr)) / 2, () => {
+        const A = P(sh), E2 = P(el_), W2 = P(wr), H2 = P(he);
+        limbSet(K, [[limbPath(A, E2, 6.4, 4.3, PROF.uarm, uarmFs(A, E2, W2, fwd2)), tone, A, E2, 6.4],
+          [limbPath(E2, W2, 4.3, 3.2, PROF.farm, farmFs(A, E2, W2, fwd2)), tone, E2, W2, 4.3], fistPiece(W2, H2, tone, fwd2)], ghost);
+        fistLines(K, W2, H2, tone, fwd2, ghost);
+        M("delts", spindle(A, E2, 6.4, 4.3, -0.1, 0.5, 0, 1.25));
+        M("frontdelt", spindle(A, E2, 6.4, 4.3, -0.06, 0.42, 0, 1.15));
+        M("triceps", spindle(A, E2, 6.4, 4.3, 0.2, 0.92, 0, 0.9));
+        M("biceps", spindle(A, E2, 6.4, 4.3, 0.28, 0.92, 0, 0.9));
+        M("forearms", spindle(E2, W2, 4.3, 3.2, 0.04, 0.8, 0, 1.1));
+      }, "uarm" + S);
+      item((D(hip) + D(an)) / 2, () => {
+        const A = P(hip), K2 = P(kn), A2 = P(an), toeD = footFrame(A2, P(J["heel" + S]), P(J["toe" + S])).u;
+        limbSet(K, [[limbPath(A, K2, 9.2, 6, PROF.thigh, thighFs(A, K2, A2, toeD)), tone, A, K2, 9.2],
+          [limbPath(K2, A2, 6, 3.8, PROF.shin, flankOf(K2, A2, toeD)), tone, K2, A2, 6]], ghost);
+        if (!ghost) K.shaded(capsuleCut(A, K2, 10.6, 7.1, HEM), far ? "shorts-far" : "shorts", A, K2, 10);
+        const fwd = sideTo(A, K2, J.ant);
+        M("quads", spindle(A, K2, 9.2, 6, 0.16, 0.94, fwd, 1));
+        M("hams", spindle(A, K2, 9.2, 6, 0.22, 0.9, -fwd, 1));
+        M("calves", spindle(K2, A2, 6, 3.8, 0.07, 0.6, -sideTo(K2, A2, J.ant), 1.15, 0.62));
+        M("shins", spindle(K2, A2, 6, 3.8, 0.08, 0.72, sideTo(K2, A2, J.ant), 0.95, 0.6));
+      }, "thigh" + S);
+      item((D(J["heel" + S]) + D(J["toe" + S])) / 2, () => shoeEls(K, P(an), P(J["heel" + S]), P(J["toe" + S]), far, ghost), "foot" + S);
+      continue;
+    }
     item((D(sh) + D(el_)) / 2, () => {
       const A = P(sh), Bp = P(el_);
-      K.shaded(capsule(A, Bp, 6.4, 4.3), tone, A, Bp, 6.4);
+      K.shaded(sideOn ? limbPath(A, Bp, 6.4, 4.3, PROF.uarm, uarmFs(A, Bp, P(wr), fwd2)) : capsule(A, Bp, 6.4, 4.3), tone, A, Bp, 6.4);
       M("delts", spindle(A, Bp, 6.4, 4.3, -0.1, 0.5, 0, 1.25));
       M("frontdelt", spindle(A, Bp, 6.4, 4.3, -0.06, 0.42, 0, 1.15));
       M("triceps", spindle(A, Bp, 6.4, 4.3, 0.2, 0.92, 0, 0.9));
@@ -696,14 +826,15 @@ function draw3D(J, cam, mus, items = [], ghost = false) {
     }, "uarm" + S);
     item((D(el_) + D(wr)) / 2, () => {
       const A = P(el_), Bp = P(wr);
-      K.shaded(capsule(A, Bp, 4.3, 3.2), tone, A, Bp, 4.3);
+      K.shaded(sideOn ? limbPath(A, Bp, 4.3, 3.2, PROF.farm, farmFs(P(sh), A, Bp, fwd2)) : capsule(A, Bp, 4.3, 3.2), tone, A, Bp, 4.3);
       M("forearms", spindle(A, Bp, 4.3, 3.2, 0.04, 0.8, 0, 1.1));
     }, "farm" + S);
-    item((D(wr) + D(he)) / 2 + 0.3, () => { const A = P(wr), Bp = P(he); K.shaded(capsule(A, Bp, 3.4, 3.1), tone, A, Bp, 3.4); }, "hand" + S);
+    item((D(wr) + D(he)) / 2 + 0.3, () => { const A = P(wr), Bp = P(he); if (sideOn) fistEls(K, A, Bp, tone, fwd2, ghost); else K.shaded(capsule(A, Bp, 3.4, 3.1), tone, A, Bp, 3.4); }, "hand" + S);
     item((D(hip) + D(kn)) / 2, () => {
       const A = P(hip), Bp = P(kn);
-      K.shaded(capsule(A, Bp, 9.2, 6), tone, A, Bp, 9.2);
-      if (!ghost) K.shaded(capsuleCut(A, Bp, 10.1, 6.8, HEM), far ? "shorts-far" : "shorts", A, Bp, 10);
+      const toeD = footFrame(P(an), P(J["heel" + S]), P(J["toe" + S])).u;
+      K.shaded(sideOn ? limbPath(A, Bp, 9.2, 6, PROF.thigh, thighFs(A, Bp, P(an), toeD)) : capsule(A, Bp, 9.2, 6), tone, A, Bp, 9.2);
+      if (!ghost) K.shaded(capsuleCut(A, Bp, sideOn ? 10.6 : 10.1, sideOn ? 7.1 : 6.8, HEM), far ? "shorts-far" : "shorts", A, Bp, 10);
       const fwd = sideTo(A, Bp, J.ant), backSide = -fwd;
       M("quads", spindle(A, Bp, 9.2, 6, 0.16, 0.94, sideOn ? fwd : 0, sideOn ? 1 : 0.9));
       M("hams", spindle(A, Bp, 9.2, 6, 0.22, 0.9, sideOn ? backSide : 0, sideOn ? 1 : 0.9));
@@ -712,13 +843,14 @@ function draw3D(J, cam, mus, items = [], ghost = false) {
     }, "thigh" + S);
     item((D(kn) + D(an)) / 2, () => {
       const A = P(kn), Bp = P(an);
-      K.shaded(capsule(A, Bp, 6, 3.8), tone, A, Bp, 6);
+      const toeS = footFrame(Bp, P(J["heel" + S]), P(J["toe" + S])).u;
+      K.shaded(sideOn ? limbPath(A, Bp, 6, 3.8, PROF.shin, flankOf(A, Bp, toeS)) : capsule(A, Bp, 6, 3.8), tone, A, Bp, 6);
       if (sideOn) M("calves", spindle(A, Bp, 6, 3.8, 0.07, 0.6, -sideTo(A, Bp, J.ant), 1.15, 0.62));
       if (sideOn) M("shins", spindle(A, Bp, 6, 3.8, 0.08, 0.72, sideTo(A, Bp, J.ant), 0.95, 0.6));   // front of the shin (v0.38)
     }, "shin" + S);
     item((D(J["heel" + S]) + D(J["toe" + S])) / 2, () => {
       const A = P(J["heel" + S]), Bp = P(J["toe" + S]);
-      K.shaded(capsule(A, Bp, 3.8, 3), tone, A, Bp, 3.8);
+      if (sideOn) shoeEls(K, P(an), A, Bp, far, ghost); else K.shaded(capsule(A, Bp, 3.8, 3), tone, A, Bp, 3.8);
     }, "foot" + S);
   }
   if (!ghost) for (const it of items) list.push({ depth: it.depth, fn: () => it.els.forEach(e => out.push(e)), tag: it.tag || "item" });
@@ -747,7 +879,7 @@ function calibrate3(cam, build, samples) {
   for (const t in sum) cam.avg[t] = sum[t] / n[t];
 }
 
-const LIB = { B, D2R, EASE, HEAD, HEM, LIGHT, MUS_SIDE, P, SHORTS_FRONT_POLY, SHORTS_SIDE, SHORTS_SIDE_POLY, SVGNS, TONES, TORSO_3D, TORSO_FRONT, TORSO_FRONT_R, TORSO_SIDE, TORSO_SIDE_DENSE, WAIST, a3, add, add2, angOf, angle3, blob, calibrate3, camera3, capsule, capsuleCut, circle, clamp, clipHalf, cross, cueLine, d3, dir, dot, draw3D, drawFront, drawSide, dumbbellAlong, dumbbellSide, el, floorEls, floorShadow, frameOf, hexEnd, hull2, ik3, jointAngle, l3, legIK, len, lerp, lerpObj, line, m3, make, mix3, mul, n3, nrm, paint, painter, poly, protractor, pth, r1, rectAlong, rectPath, rot, roundRect, s3, sampleCR, soleY, solve3, solveFront, solveSide, spindle, sub, tilt3, update, x3 };
+const LIB = { B, D2R, EASE, FACE, FIST, FSCALE, HAIR, HAIR_F, HEAD, HEAD2, HEAD_CLEAN, HEAD_F, HEM, LIGHT, MUS_SIDE, NECK, P, PROF, SEX, SHOE, SHORTS_F, SHORTS_FRONT_POLY, SHORTS_SIDE, SHORTS_SIDE_POLY, SOLE, SSP, SVGNS, TAIL_F, TAIL_HI, TONES, TOP_F, TORSO_3D, TORSO_FRONT, TORSO_FRONT_R, TORSO_SIDE, TORSO_SIDE_DENSE, TORSO_SIDE_F, TS, TSD_F, WAIST, a3, add, add2, angOf, angle3, bendSin, blob, calibrate3, camera3, capsule, capsuleCut, circle, clamp, clipHalf, cross, cueLine, d3, dir, dot, draw3D, drawFront, drawSide, dumbbellAlong, dumbbellSide, el, faceEls, farmFs, fistLines, fistPiece, flankOf, floorEls, floorShadow, footFrame, frameOf, headShape, hexEnd, hull2, ik3, jointAngle, l3, legIK, len, lerp, lerpObj, limbPath, limbSet, line, m3, make, mix3, mul, n3, nrm, paint, painter, poly, protractor, pth, r1, rectAlong, rectPath, rot, roundRect, s3, sampleCR, shoeEls, soleY, solve3, solveFront, solveSide, spindle, sub, tailEls, thighFs, tilt3, torsoLines, uarmFs, update, x3 };
 /* =========================================================
    Runtime: registry, mount, one shared animation loop.
    The app and the review gallery both go through mount(), so
@@ -841,7 +973,7 @@ function mount(container, id, opts = {}) {
     <g class="labels"></g>
     ${opts.chrome === false ? "" : `<g>
       <path class="corner" d="M8 18V8H18M282 8H292V18M292 282V292H282M18 292H8V282"/>
-      <text class="chrome" x="16" y="21">${opts.code || base.code || ""}${(opts.code || base.code) ? " · " : ""}${base.id.toUpperCase()}</text>
+      <text class="chrome" x="16" y="21">${base.id.toUpperCase()}</text>
       ${views && views.length > 1 ? "" : `<text class="chrome" x="284" y="21" text-anchor="end">${fig.view}</text>`}
       <text class="chrome state" x="16" y="286"></text>
       <text class="chrome count" x="284" y="286" text-anchor="end"></text>
@@ -972,6 +1104,8 @@ function stopAll() { for (const c of live) c.stop(); live.clear(); }
 window.ForgeFigures = {
   define, mount, stopAll,
   has: id => !!REG[id],
+  setSex: s => { SEX = s === "f" ? "f" : "m"; },
+  setFace: s => { FACE = s === "none" ? "none" : "clean"; },
   get: id => REG[id],
   list: () => Object.keys(REG).filter(k => !REG[k].alt),
   _live: live,

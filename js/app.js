@@ -25,7 +25,10 @@
     pickedDayId: null,       // an alternate chosen from the picker; null = scheduled
     countsAsSlot: null,      // true/false override for "counts toward the cycle"
     sheetsUrl: '',           // Google Sheets webhook URL
-    weightUnit: 'lbs',
+    weightUnit: 'lbs',      // 'lbs' or 'kg': how weights show (storage is always lb), v0.45
+    distUnit: 'mi',         // 'mi' or 'km': how cardio distance shows (v0.45; rower too from v0.46)
+    inputDraft: null,       // typed values kept across a tab switch, v0.46
+    carried: {},            // exact stored values behind converted boxes, v0.47
     workoutStartTime: null,
     calendarMonth: new Date().getMonth(),
     calendarYear: new Date().getFullYear(),
@@ -50,6 +53,27 @@
         const raw = sessionStorage.getItem('forge_sandbox');
         if (raw) { this.data = JSON.parse(raw); this.on = true; }
       } catch (e) {}
+      this.fromLink();
+    },
+    // Front door (v0.42): opening index.html?sandbox (the home screen shortcut)
+    // starts the sandbox with no confirm. Nothing has run yet, so localStorage
+    // already holds the real state, a live workout included. The address is
+    // cleaned straight away so a reload or a shared link doesn't re-trigger it.
+    fromLink() {
+      let asked = false;
+      try { asked = new URLSearchParams(location.search).has('sandbox'); } catch (e) {}
+      if (!asked) return;
+      try { history.replaceState(history.state, '', location.pathname + location.hash); } catch (e) {}
+      if (this.on) return;   // already in: keep the copy you were playing with
+      const copy = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.indexOf('forge_') === 0) copy[k.slice(6)] = localStorage.getItem(k);
+      }
+      try { sessionStorage.setItem('forge_sandbox', JSON.stringify(copy)); }
+      catch (e) { return; }   // no session storage: open normally, real data untouched
+      this.data = copy;
+      this.on = true;
     },
     save() {
       try { sessionStorage.setItem('forge_sandbox', JSON.stringify(this.data)); } catch (e) {}
@@ -121,12 +145,6 @@
   // you actually logged, so it self-heals after a cache clear, a Sheets
   // restore, or a manual calendar edit. Nothing to count, nothing to drift.
 
-  const CODE_FALLBACK = {
-    'push-a': 'P1', 'pull-a': 'B1', 'legs-a': 'L1',
-    'push-b': 'P2', 'pull-b': 'B2', 'legs-b': 'L2',
-    'back-core': 'C', 'rest': '\u2715'
-  };
-  const SIZE_SUFFIX = { light: '\u2212', normal: '\u2731', extended: '+' };
 
   function cycleLen() { return FORGE_DATA.cycleDays.length; }
 
@@ -383,10 +401,12 @@
 
   // The second and third cardio boxes are named per machine in data.js.
   function cardioNum(n) { return Math.round((Number(n) || 0) * 100) / 100; }
-  function cardioDisplay(ex, c) {
+  // shown = in the current units; otherwise the stored text (machine units).
+  function cardioDisplay(ex, c, shown) {
     const parts = [];
+    const d = shown ? distOf(ex) : { unit: (ex && ex.dist && ex.dist.unit) || 'mi', f: 1 };
     if (c.min) parts.push(cardioNum(c.min) + ' min');
-    if (c.dist) parts.push(cardioNum(c.dist) + ' ' + ((ex.dist && ex.dist.unit) || 'mi'));
+    if (c.dist) parts.push(distNum(c.dist * d.f, d.unit) + ' ' + d.unit);
     if (c.level) parts.push(ex.level && ex.level.unit === '%' ? cardioNum(c.level) + '%' : 'L' + cardioNum(c.level));
     return parts.join(' \u00b7 ');
   }
@@ -396,8 +416,11 @@
     const done = log.sets.length >= ex.sets && !editing;
     const lastLog = lastExLog(ex.id, day.id);
     const lastSet = lastLog ? lastLog.sets[lastLog.sets.length - 1] : null;
-    const pre = (editing && editing.cardio) || (lastSet && lastSet.cardio) || {};
-    const dist = ex.dist || { label: 'Distance', unit: 'mi' };
+    const draft = takeDraft();
+    const pre = (draft && draft.cardio) || (editing && editing.cardio) || (lastSet && lastSet.cardio) || {};
+    const dist = distOf(ex);
+    state.carried = draft && draft.cardio && draft.cardio.dist
+      ? { 'cardio-dist': { shown: distNum(draft.cardio.dist * dist.f, dist.unit), v: draft.cardio.dist } } : {};
     const level = ex.level || { label: 'Resistance', unit: 'level' };
     const ticks = plan.map((p, i) => {
       const d = state.activeWorkoutLog.exercises[i] && state.activeWorkoutLog.exercises[i].completed;
@@ -432,7 +455,7 @@
 
       <div class="cardio-last">
         <span class="stat-label">Last time</span>
-        <span class="cardio-last-v">${lastSet ? lastSet.display : '\u2014'}</span>
+        <span class="cardio-last-v">${lastSet ? showSet(lastSet, ex) : '\u2014'}</span>
       </div>
 
       ${done ? `
@@ -440,7 +463,7 @@
           ${log.sets.map((s, i) => `
           <div class="set-indicator done" onclick="FORGE.editSet(${i})" style="cursor:pointer;">
             <div class="si-label">Logged \u2713 \u00b7 tap to edit</div>
-            <div class="si-data">${s.display}</div>
+            <div class="si-data">${showSet(s, ex)}</div>
           </div>`).join('')}
         </div>
         <button class="save-set-btn ${typeClass}" onclick="FORGE.finishExercise()">
@@ -449,7 +472,7 @@
       ` : `
         <div class="load-block cardio-block ${typeClass}">
           ${box('cardio-min', 'Time', 'min', pre.min, 'decimal')}
-          ${box('cardio-dist', dist.label, dist.unit, pre.dist, 'decimal')}
+          ${box('cardio-dist', dist.label, dist.unit, pre.dist ? distNum(pre.dist * dist.f, dist.unit) : pre.dist, 'decimal')}
           ${box('cardio-level', level.label, level.unit, pre.level, 'decimal')}
         </div>
         <button class="save-set-btn ${typeClass}" onclick="${editing ? 'FORGE.updateSet()' : 'FORGE.saveSet()'}">
@@ -469,6 +492,15 @@
       return isFinite(v) && v > 0 ? cardioNum(v) : 0;
     };
     const c = { min: read('cardio-min'), dist: read('cardio-dist'), level: read('cardio-level') };
+    // Typed in km or yards: store the machine's unit, unrounded, so it reads
+    // back as typed.
+    const df = distOf(ex).f;
+    if (df !== 1 && c.dist) {
+      const el = document.getElementById('cardio-dist');
+      c.dist = (parseFloat(el.value) || 0) / df;
+    }
+    const exact = carriedValue('cardio-dist');
+    if (exact !== null && c.dist) c.dist = exact;
     if (!c.min && !c.dist) {
       const first = document.getElementById('cardio-min');
       if (first) first.focus();
@@ -490,9 +522,12 @@
     renderHome(document.getElementById('main-content'));
   }
 
+  // v0.43: then the days of every other program (allDays), so the calendar,
+  // recaps and history keep reading a program you switched away from.
   function dayById(id) {
     return FORGE_DATA.cycleDays.find(d => d.id === id)
         || (FORGE_DATA.alternates && FORGE_DATA.alternates[id])
+        || (FORGE_DATA.allDays && FORGE_DATA.allDays[id])
         || null;
   }
 
@@ -561,16 +596,21 @@
     return 'pwr';
   }
 
-  function codeFor(dayId) {
-    const d = dayById(dayId);
-    if (d && d.code) return d.code;
-    return CODE_FALLBACK[dayId] || (dayId || '?').slice(0, 2).toUpperCase();
+  // The calendar's one marker (v0.48): a check in the day's colour for a day
+  // worked out. Rest marks aren't shown (Jonny, December 17); any stored ones
+  // stay in the data, untouched. The cycle codes stay off the calendar.
+  function workEntries(entries) { return entries.filter(c => c.type !== 'rest'); }
+  function dayMark(entries) {
+    const work = workEntries(entries);
+    if (work.length) return { cls: ' worked', html: `<span class="day-mark ${toneOf(work[0])}" aria-label="Worked out"><i class="ti ti-check"></i></span>` };
+    return { cls: '', html: '' };
+  }
+  function entryName(c) {
+    if (c.type === 'rest') return 'Rest day';
+    const d = dayById(c.dayId);
+    return d ? d.name : c.dayId;
   }
 
-  function labelFor(entry) {
-    if (entry.type === 'rest') return '\u2715';
-    return codeFor(entry.dayId) + (SIZE_SUFFIX[entry.size] || SIZE_SUFFIX.normal);
-  }
 
   // Sortable timestamp. Manual calendar entries get noon on their date so they
   // order sanely against real workouts logged the same day.
@@ -691,11 +731,16 @@
   // ===== INIT =====
   function init() {
     playSplash();   // start the logo strike right away
+    // v0.43: a phone with history and no program choice ran PH-PPL: say so,
+    // so nothing about it ever changes. A phone with nothing gets the quiz.
+    state.needsQuiz = isFreshPhone();
+    stampLegacyProgram();
     migrateSizeShift();
     var settings = Store.getSettings();
     state.bodyWeight = settings.bodyWeight || 180;
     state.workoutSize = settings.workoutSize || 'normal';
     state.weightUnit = settings.weightUnit || 'lbs';
+    state.distUnit = settings.distUnit === 'km' ? 'km' : 'mi';
     state.sheetsUrl = FORGE_DATA.sheetsWebhookUrl || '';   // config.js only (v0.34)
     if (Sandbox.on) state.sheetsUrl = '';   // sandbox never talks to Sheets
     setupSandboxChrome();
@@ -719,6 +764,7 @@
           s = Store.getSettings();
           state.bodyWeight = s.bodyWeight || 180;
           state.weightUnit = s.weightUnit || 'lbs';
+          state.distUnit = s.distUnit === 'km' ? 'km' : 'mi';
           state.workoutSize = s.workoutSize || 'normal';
         }
         migrateCompletedDays(); // restored backup may contain old poisoned entries
@@ -819,8 +865,338 @@ Store.saveActiveWorkout({
     setTimeout(() => {
       const splash = document.getElementById('splash');
       if (splash) { splash.classList.add('hidden'); setTimeout(() => splash.remove(), 600); }
-      maybeShowRelease();
+      if (state.needsQuiz) { Store.set('seenRelease', RELEASE.id); showQuiz(); }
+      else maybeShowRelease();
     }, 2000);
+  }
+
+  // ===== PROGRAMS: QUIZ AND SWITCHING (v0.43) =====
+  // The programs, the goals and applyProgram() live in programs.js. The choice
+  // is settings.program = { id, goal, days, experience }; settings.figure is
+  // 'male' or 'female' (the form figures; only the male one is drawn so far).
+
+  // Nothing on this phone at all: no choice, no history, no calendar marks,
+  // no workout in progress.
+  function isFreshPhone() {
+    const s = Store.get('settings');
+    if (s && s.program) return false;
+    return Object.keys(Store.getLogs()).length === 0
+        && Store.getCompletedDays().length === 0
+        && !Store.getActiveWorkout();
+  }
+
+  // Phones from before v0.43 ran PH-PPL with no choice saved. Write it down.
+  function stampLegacyProgram() {
+    const s = Store.get('settings');
+    if (s && s.program) return;
+    if (isFreshPhone()) return;
+    const settings = Store.getSettings();
+    settings.program = { id: 'ph-ppl' };
+    Store.saveSettings(settings);
+  }
+
+  // Days a week and experience pick the split; the goal picks the rep ranges.
+  function quizProgram(days, exp) {
+    if (days <= 2) return 'fb-restart';
+    if (days === 3) return exp === 'experienced' ? 'ulf' : exp === 'returning' ? 'fb-restart' : 'fb3';
+    if (days === 4) return 'ul4';
+    return exp === 'new' ? 'ul4' : 'rppl';
+  }
+
+  const QUIZ_STEPS = [
+    { key: 'figure', title: 'Who\u2019s training?', sub: 'Picks the figure that demonstrates each move. You can change it in Settings.',
+      opts: [['male', 'Male', ''], ['female', 'Female', '']] },
+    { key: 'days', title: 'Days a week?', sub: 'How many days you can usually get to the gym.',
+      opts: [[2, '2', ''], [3, '3', ''], [4, '4', ''], [5, '5', ''], [6, '6', '']] },
+    { key: 'experience', title: 'Lifting experience?', sub: '',
+      opts: [['new', 'New to it', 'Never followed a program'], ['returning', 'Coming back', 'Lifted before, time off since'], ['experienced', 'Experienced', 'A year or more, at home with the barbell lifts']] },
+    { key: 'goal', title: 'Main goal?', sub: '',
+      opts: QUIZ_GOALS.map(g => [g.id, g.label, g.sub]) }
+  ];
+
+  function showQuiz() {
+    if (document.getElementById('quiz-overlay')) return;
+    state.quiz = { step: 0, answers: {} };
+    const el = document.createElement('div');
+    el.className = 'release-overlay quiz-overlay';
+    el.id = 'quiz-overlay';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-labelledby', 'quiz-title');
+    document.body.appendChild(el);
+    renderQuiz();
+  }
+
+  function renderQuiz() {
+    const el = document.getElementById('quiz-overlay');
+    if (!el || !state.quiz) return;
+    const q = state.quiz;
+    const total = QUIZ_STEPS.length + 1;
+    const dots = Array.from({ length: total }, (_, i) => `<span class="quiz-dot${i <= q.step ? ' on' : ''}"></span>`).join('');
+    let body;
+    if (q.picking) {
+      // v0.44: the whole list, for anyone who'd rather choose. The goal from
+      // the quiz still sets the reps.
+      const suggested = quizProgram(q.answers.days, q.answers.experience);
+      body = `
+        <div class="release-tag">Pick your own</div>
+        <h2 class="release-title" id="quiz-title">Programs</h2>
+        <p class="quiz-sub">${goalLabel(q.answers.goal)} sets the reps on any of them.</p>
+        <div class="quiz-opts">
+          ${Object.values(PROGRAMS).map(p => `
+          <button class="quiz-opt" onclick="FORGE.quizPick('${p.id}')">
+            <span class="quiz-opt-label">${p.title || p.name}${p.id === suggested ? ' <span class="quiz-suggested">Suggested</span>' : ''}</span>
+            <span class="quiz-opt-sub">${p.perWeek}</span>
+          </button>`).join('')}
+        </div>
+        <div class="quiz-foot">
+          <button class="quiz-back" onclick="FORGE.quizBack()"><i class="ti ti-chevron-left"></i> Back</button>
+          <span class="quiz-note">Change it any time in Settings.</span>
+        </div>`;
+    } else if (q.step < QUIZ_STEPS.length) {
+      const st = QUIZ_STEPS[q.step];
+      body = `
+        <h2 class="release-title" id="quiz-title">${st.title}</h2>
+        ${st.sub ? `<p class="quiz-sub">${st.sub}</p>` : ''}
+        <div class="quiz-opts${st.key === 'days' ? ' quiz-row' : ''}">
+          ${st.opts.map((o, i) => `
+          <button class="quiz-opt" onclick="FORGE.quizAnswer(${i})">
+            <span class="quiz-opt-label">${o[1]}</span>${o[2] ? `<span class="quiz-opt-sub">${o[2]}</span>` : ''}
+          </button>`).join('')}
+        </div>
+        <div class="quiz-foot">
+          ${q.step > 0 ? `<button class="quiz-back" onclick="FORGE.quizBack()"><i class="ti ti-chevron-left"></i> Back</button>` : '<span></span>'}
+          <button class="quiz-skip" onclick="FORGE.quizSkip()">Skip</button>
+        </div>`;
+    } else {
+      const a = q.answers;
+      const p = PROGRAMS[quizProgram(a.days, a.experience)];
+      body = `
+        <div class="release-tag">Your program</div>
+        <h2 class="release-title" id="quiz-title">${p.name}</h2>
+        <p class="quiz-sub">${p.perWeek} \u00b7 ${goalLabel(a.goal)}</p>
+        ${quizReason(a.days, a.experience) ? `<p class="quiz-reason" id="quiz-reason">${quizReason(a.days, a.experience)}</p>` : ''}
+        <p class="quiz-about">${p.about}</p>
+        <p class="quiz-about">${p.cycle.map(d => p.days[d].name).join(' \u2192 ')}, then round again.</p>
+        <button class="release-btn" id="quiz-go" onclick="FORGE.quizFinish()">Start ${p.name} <i class="ti ti-check"></i></button>
+        <button class="action-btn quiz-own" id="quiz-own" onclick="FORGE.quizPickOwn()">Pick my own</button>
+        <div class="quiz-foot">
+          <button class="quiz-back" onclick="FORGE.quizBack()"><i class="ti ti-chevron-left"></i> Back</button>
+          <span class="quiz-note">Change it any time in Settings.</span>
+        </div>`;
+    }
+    el.innerHTML = `<div class="release-card quiz-card"><div class="quiz-dots">${dots}</div>${body}</div>`;
+  }
+
+  function quizAnswer(i) {
+    const q = state.quiz;
+    if (!q || q.step >= QUIZ_STEPS.length) return;
+    const st = QUIZ_STEPS[q.step];
+    q.answers[st.key] = st.opts[i][0];
+    q.step++;
+    renderQuiz();
+  }
+
+  function quizBack() {
+    const q = state.quiz;
+    if (!q) return;
+    if (q.picking) q.picking = false;          // back from the list to the suggestion
+    else if (q.step > 0) q.step--;
+    renderQuiz();
+  }
+
+  // The two answers that get fewer days than were offered (v0.44).
+  function quizReason(days, exp) {
+    if (days === 3 && exp === 'returning') return 'Starting at 2 days to rebuild.';
+    if (days >= 5 && exp === 'new') return 'Starting at 4 days while you learn the lifts.';
+    return '';
+  }
+
+  function quizPickOwn() {
+    if (!state.quiz) return;
+    state.quiz.picking = true;
+    renderQuiz();
+  }
+
+  function quizPick(id) {
+    if (!state.quiz || !PROGRAMS[id]) return;
+    const a = state.quiz.answers;
+    closeQuiz();
+    setProgram(id === 'ph-ppl' ? { id: id } : { id: id, goal: a.goal, days: a.days, experience: a.experience }, a.figure);
+  }
+
+  function closeQuiz() {
+    state.quiz = null;
+    state.needsQuiz = false;
+    const el = document.getElementById('quiz-overlay');
+    if (el) el.remove();
+  }
+
+  function quizFinish() {
+    const a = state.quiz.answers;
+    closeQuiz();
+    setProgram({ id: quizProgram(a.days, a.experience), goal: a.goal, days: a.days, experience: a.experience }, a.figure);
+  }
+
+  // Skip: Full Body 3, general fitness. A figure already picked is kept.
+  function quizSkip() {
+    const a = (state.quiz && state.quiz.answers) || {};
+    closeQuiz();
+    setProgram(Object.assign({}, SKIP_PROGRAM), a.figure || Store.getSettings().figure || 'male');
+  }
+
+  // Saves a choice and rebuilds the program in place. History is untouched:
+  // logs are keyed by day and move, and every program's days stay known.
+  function setProgram(choice, figure) {
+    const settings = Store.getSettings();
+    settings.program = choice;
+    if (figure) settings.figure = figure;
+    Store.saveSettings(settings);
+    applyProgram(choice);
+    state.pickedDayId = null;
+    state.countsAsSlot = null;
+    migrateCompletedDays();
+    refreshCycle();
+    renderTab(state.currentTab === 'settings' ? 'settings' : 'home');
+  }
+
+  function programChoice() {
+    return Store.getSettings().program || { id: 'ph-ppl' };
+  }
+
+  function goalLabel(id) {
+    const g = QUIZ_GOALS.find(x => x.id === id);
+    return g ? g.label : '';
+  }
+
+  function renderProgramCard(settings) {
+    const c = programChoice();
+    const p = PROGRAMS[c.id] || PROGRAMS['ph-ppl'];
+    const preset = p.id !== 'ph-ppl';
+    const fig = settings.figure === 'female' ? 'female' : 'male';
+    return `
+        <div class="warmup-card settings-field">
+          <span class="settings-k">Program</span>
+          <div class="settings-next">${p.title || p.name}</div>
+          <div class="settings-help">${p.perWeek}${preset ? ' \u00b7 ' + goalLabel(c.goal) : ''}</div>
+          <button class="action-btn" onclick="FORGE.openProgramSheet()"><i class="ti ti-barbell"></i> Change program</button>
+        </div>
+        <div class="warmup-card settings-field">
+          <div class="settings-row">
+            <span class="settings-k">Form figures</span>
+            <span class="fig-pick">
+              <button class="action-btn vol-test vib-toggle${fig === 'male' ? ' on' : ''}" onclick="FORGE.setFigure('male')" aria-pressed="${fig === 'male'}">Male</button>
+              <button class="action-btn vol-test vib-toggle${fig === 'female' ? ' on' : ''}" onclick="FORGE.setFigure('female')" aria-pressed="${fig === 'female'}">Female</button>
+            </span>
+          </div>
+          <div class="settings-help">The female figures aren\u2019t drawn yet. Until they are, both show the same figure.</div>
+        </div>`;
+  }
+
+  // ===== UNITS SETTING (v0.45) =====
+  // Two switches, because plenty of people lift in kg and run in miles. Each
+  // saves at once and changes only what the screens show.
+  function renderUnitsCard() {
+    const btn = (on, call, label) => `<button class="action-btn vol-test vib-toggle${on ? ' on' : ''}" onclick="${call}" aria-pressed="${on}">${label}</button>`;
+    return `
+        <div class="warmup-card settings-field">
+          <div class="settings-row">
+            <span class="settings-k">Weight</span>
+            <span class="fig-pick" id="units-weight">
+              ${btn(!isKg(), "FORGE.setUnits('weight','lbs')", 'lb')}
+              ${btn(isKg(), "FORGE.setUnits('weight','kg')", 'kg')}
+            </span>
+          </div>
+          <div class="settings-row">
+            <span class="settings-k">Distance</span>
+            <span class="fig-pick" id="units-dist">
+              ${btn(state.distUnit !== 'km', "FORGE.setUnits('dist','mi')", 'mi')}
+              ${btn(state.distUnit === 'km', "FORGE.setUnits('dist','km')", 'km')}
+            </span>
+          </div>
+          <div class="settings-help">
+            Switch any time, even mid-workout: your history and records are stored once and shown in whichever you pick. Distance covers the rower too (yards or meters). The stair stepper stays in floors.
+          </div>
+        </div>`;
+  }
+
+  function setUnits(kind, val) {
+    const settings = Store.getSettings();
+    if (kind === 'weight') {
+      // Body weight typed but not saved yet would be read in the wrong unit.
+      const box = document.getElementById('settings-bw');
+      const typed = box ? parseFloat(box.value) : NaN;
+      if (typed && Math.abs(storedW(typed) - (settings.bodyWeight || 180)) > 0.06) {
+        settings.bodyWeight = storedW(typed);
+        state.bodyWeight = settings.bodyWeight;
+      }
+      state.weightUnit = val === 'kg' ? 'kg' : 'lbs';
+      settings.weightUnit = state.weightUnit;
+    } else {
+      state.distUnit = val === 'km' ? 'km' : 'mi';
+      settings.distUnit = state.distUnit;
+    }
+    Store.saveSettings(settings);
+    if (state.currentTab === 'settings') renderTab('settings');
+  }
+
+  function setFigure(f) {
+    const settings = Store.getSettings();
+    settings.figure = f === 'female' ? 'female' : 'male';
+    Store.saveSettings(settings);
+    if (state.currentTab === 'settings') renderTab('settings');
+  }
+
+  function openProgramSheet() {
+    const c = programChoice();
+    state.programSheetGoal = c.goal || 'general';
+    const rows = Object.values(PROGRAMS).map(p => `
+        <button class="pick-row ${p.id === c.id ? 'selected' : ''}" onclick="FORGE.pickProgram('${p.id}')">
+          <span class="pick-body">
+            <span class="pick-name">${p.title || p.name}</span>
+            <span class="pick-sub">${p.perWeek} \u00b7 ${p.cycle.length} days in the cycle</span>
+          </span>
+          ${p.id === c.id ? '<i class="ti ti-check"></i>' : ''}
+        </button>`).join('');
+    document.getElementById('info-panel-content').innerHTML = `
+      <div class="info-panel-title">Program</div>
+      <div class="sheet-section-label">Goal</div>
+      <div class="program-goals" id="program-goal-row">${programGoalButtons(state.programSheetGoal)}</div>
+      <div class="sheet-note">Sets the reps on the five newer programs. Power/Hypertrophy PPL keeps its own.</div>
+      <div class="sheet-section-label">Programs</div>
+      ${rows}
+      <button class="action-btn" onclick="FORGE.retakeQuiz()"><i class="ti ti-rotate-2"></i> Retake the quiz</button>
+      <div class="sheet-note">Switching keeps all your history and records. The new program starts at its first day.</div>`;
+    showPanel('info-panel');
+  }
+
+  function programGoalButtons(goal) {
+    return QUIZ_GOALS.map(g => `<button class="action-btn vol-test vib-toggle${g.id === goal ? ' on' : ''}" onclick="FORGE.pickProgramGoal('${g.id}')">${g.label}</button>`).join('');
+  }
+
+  function pickProgramGoal(g) {
+    state.programSheetGoal = g;
+    const row = document.getElementById('program-goal-row');
+    if (row) row.innerHTML = programGoalButtons(g);
+  }
+
+  function pickProgram(id) {
+    if (state.workoutActive) { alert('Finish or end the workout in progress first.'); return; }
+    const c = programChoice();
+    const goal = state.programSheetGoal || 'general';
+    const p = PROGRAMS[id];
+    if (!p) return;
+    if (id === c.id && (id === 'ph-ppl' || goal === c.goal)) { closeInfoPanel(); return; }
+    const what = (p.title || p.name) + (id === 'ph-ppl' ? '' : ' (' + goalLabel(goal) + ')');
+    if (!confirm('Switch to ' + what + '? Your history and records stay as they are.')) return;
+    closeInfoPanel();
+    setProgram(id === 'ph-ppl' ? { id: id } : { id: id, goal: goal, days: c.days, experience: c.experience });
+  }
+
+  function retakeQuiz() {
+    if (state.workoutActive) { alert('Finish or end the workout in progress first.'); return; }
+    closeInfoPanel();
+    showQuiz();
   }
 
   // ===== WHAT'S NEW (v0.26, history since v0.29) =====
@@ -834,6 +1210,31 @@ Store.saveActiveWorkout({
   // jumping a version. Add a new entry at the top for every release that has
   // notes; a release without notes adds nothing and shows nothing.
   const RELEASES = [
+    { id: 'v0.50', items: [
+      ['New look for the demo figures', 'Every exercise demo has a new figure: shading that shows the shape of each muscle, closed fists, proper trainers, and a plain head. The moves are the same.'],
+      ['Carries count time', 'The farmer and suitcase carry demos now say Walk for time and count seconds, to match how carries are logged.'],
+    ] },
+    { id: 'v0.49', items: [
+      ['Bodyweight moves: one number', 'Pull-ups, dips, push-ups and the other bodyweight moves no longer have the BW, BW+, BW\u2212 and Free buttons. The weight box starts at 0, which means body weight. Tap + to add weight or \u2212 for assistance (a band or the assist machine). If you type a number instead, tap + Added or \u2212 Assist to say which before you save. Sets you already logged stay as they were.'],
+    ] },
+    { id: 'v0.48', items: [
+      ['A simpler calendar', 'A day you worked out now shows a check in that day\u2019s colour, and nothing else goes on the calendar. Tap a checked day to see what you did. The list under the calendar still has every detail.'],
+      ['Clearer day names', 'Days have names instead of letters and codes. Push A (P1) is now Heavy Push and Push B (P2) is Volume Push, and the same for Pull and Legs. Your history is untouched.'],
+      ['No Rest button', 'The Rest button next to Start Workout is gone. Just skip the day; the next workout waits for you.'],
+      ['Carries are timed', 'Farmer and suitcase carries now log the weight and how long you walked, not reps. Tap the stopwatch when you pick the weights up and again when you set them down, wherever your route goes. Aim for 30 to 60 seconds a set. Carries you already logged stay exactly as they were.'],
+    ] },
+    { id: 'v0.46', items: [
+      ['Rowing machine in yards', 'The rower now follows the Distance setting too: yards on miles, meters on km. Your rows are still saved in meters, so switching changes nothing in your history. Most rowers count in meters, so if yours does, set Distance to km.'],
+      ['Units switch at once', 'Change units in Settings in the middle of an exercise and it shows in the new units when you go back. Anything you had typed carries over, converted.'],
+    ] },
+    { id: 'v0.45', items: [
+      ['Units, in Settings', 'Weight in lb or kg, distance in miles or km. Yours stay lb and miles unless you change them. Switching only changes how numbers are shown: your history and records stay exactly as they are.'],
+    ] },
+    { id: 'v0.43', items: [
+      ['Your workouts stay the same', 'Nothing about your program, your history or your records has changed.'],
+      ['Program, in Settings', 'Settings now shows which program you run: Power/Hypertrophy PPL. The app has five more for new people, and a short quiz that picks one. There is no need to change anything.'],
+      ['Form figures', 'Also in Settings: male or female figures for the exercise demos. Only the male figure exists so far, so both show the same one for now.'],
+    ] },
     { id: 'v0.41', items: [
       ['20 new moves', 'Common gym moves that were missing, all in Add exercise under More moves, each with an animated demo: Conventional Deadlift, Front Squat, Hack Squat, Dumbbell Bench Press, Machine Chest Press, Pec Deck, Seated Dumbbell Shoulder Press, Machine Shoulder Press, Reverse Pec Deck, Neutral-Grip Lat Pulldown, T-Bar / Machine Row, Single-Arm Dumbbell Row, Straight-Arm Pulldown, Dumbbell Curls, Cable Curl, Dumbbell Reverse Lunge, Cable Glute Kickback, Leg Press Calf Raise, Plank and Side Plank. Planks log time, like dead hangs.'],
       ['Rowing machine', 'A new cardio option. Log distance in meters and the damper setting.'],
@@ -1112,6 +1513,7 @@ Store.saveActiveWorkout({
     updateHeaderDate();
 
     const main = document.getElementById('main-content');
+    captureDraft();
     main.scrollTop = 0;
     switch(tab) {
       case 'home': renderHome(main); break;
@@ -1146,7 +1548,7 @@ Store.saveActiveWorkout({
     const todayStr = todayLocal();
     const todayEntries = Store.getCompletedDays().filter(c => c.date === todayStr);
     const doneLine = todayEntries.length
-      ? `<div class="today-done-line">Already logged today ${todayEntries.map(c => `<span class="cal-code ${toneOf(c)}">${labelFor(c)}</span>`).join(' ')}</div>`
+      ? `<div class="today-done-line">Already logged today: ${todayEntries.map(entryName).join(', ')}</div>`
       : '';
     const label = state.workoutActive ? 'In progress' : isAlt ? 'Swapped in' : todayEntries.length ? 'Next up' : 'Today';
     const pad2 = n => String(n).padStart(2, '0');
@@ -1156,7 +1558,6 @@ Store.saveActiveWorkout({
         <div class="ro-label"><span class="ro-accent">${label}</span> · Cycle ${pad2(state.cycleIndex + 1)} / ${pad2(cycleLen())}</div>
         <div class="ro-row">
           <h1 class="ro-name${day.name.length > 12 ? ' long' : ''}">${day.name}</h1>
-          <span class="ro-code">${codeFor(day.id)}</span>
         </div>
         <div class="ro-meta">${day.label} · ${exs.length} movements · ~${minutesFor(workout, (state.activeWorkoutLog && state.activeWorkoutLog.size) || state.workoutSize)} min</div>
         ${doneLine}
@@ -1213,7 +1614,9 @@ Store.saveActiveWorkout({
   }
 
   // Rolling week: two days back, today, four ahead. Past days and today open
-  // the day sheet (same as the calendar); future days show the projection.
+  // the day sheet (same as the calendar) when worked out; anything else is
+  // blank and does nothing (v0.48: the projected codes went with the rest of
+  // the codes; Home says what's next).
   function renderWeekStrip(typeClass) {
     const byDate = entriesByDate();
     const now = new Date();
@@ -1223,21 +1626,13 @@ Store.saveActiveWorkout({
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + off);
       const ds = dateStrOf(d);
       const entries = byDate[ds] || [];
-      let codes;
-      if (entries.length) {
-        codes = `<span class="cal-code ${toneOf(entries[0])}">${labelFor(entries[0])}</span>` +
-          (entries.length > 1 ? `<span class="cal-code more">+${entries.length - 1}</span>` : '');
-      } else if (off < 0) {
-        codes = '<span class="cal-code blank">·</span>';
-      } else {
-        const fd = FORGE_DATA.cycleDays[projectedIndex(off)];
-        codes = `<span class="cal-code ${toneOf(fd)} projected">${codeFor(fd.id)}</span>`;
-      }
-      const cls = off === 0 ? 'wk-day today' : off > 0 ? 'wk-day future' : 'wk-day';
+      const mark = dayMark(entries);
+      const codes = mark.html;
+      const cls = (off === 0 ? 'wk-day today' : off > 0 ? 'wk-day future' : 'wk-day') + mark.cls;
       const inner = `<span class="wk-dow">${DOW[d.getDay()]}</span><span class="wk-date">${String(d.getDate()).padStart(2, '0')}</span><span class="wk-codes">${codes}</span>`;
-      cells += off > 0
-        ? `<div class="${cls}">${inner}</div>`
-        : `<button class="${cls}" onclick="FORGE.openDaySheet('${ds}')" aria-label="${ds}">${inner}</button>`;
+      cells += mark.html
+        ? `<button class="${cls}" onclick="FORGE.openDaySheet('${ds}')" aria-label="${ds}">${inner}</button>`
+        : `<div class="${cls}" aria-label="${ds}">${inner}</div>`;
     }
     return `
       <section class="week ${typeClass}">
@@ -1263,7 +1658,7 @@ Store.saveActiveWorkout({
     return String(label || '').replace(/\s*sec(onds)?/i, 's');
   }
   // "10-12" reads "10-12 reps", "12-15 ea" reads "12-15 reps each",
-  // anything else as written ("to failure", "40 yd each", "30s").
+  // anything else as written ("to failure", "30-60s each", "30s").
   function repsText(r) {
     const s = String(r);
     const m = /^(\d+(?:-\d+)?)(\s*(?:ea|each))?$/.exec(s);
@@ -1301,7 +1696,6 @@ Store.saveActiveWorkout({
     return `
       <div class="day-picker-row ${typeClass}">
         <button class="day-picker-btn" onclick="FORGE.openPickerSheet()">
-          <span class="dp-code">${codeFor(day.id)}</span>
           <span class="dp-name">${day.name}</span>
           <span class="dp-swap">SWAP</span>
           <i class="ti ti-chevron-down"></i>
@@ -1327,7 +1721,7 @@ Store.saveActiveWorkout({
       return `
         <button class="pick-row ${toneOf(d)} ${d.id === current ? 'selected' : ''}"
                 onclick="FORGE.pickDay('${d.id === scheduled.id && !state.pickedDayId ? 'scheduled' : d.id}')">
-          <span class="cal-code ${toneOf(d)}">${codeFor(d.id)}</span>
+          <span class="pick-tone ${toneOf(d)}"></span>
           <span class="pick-body">
             <span class="pick-name">${d.name}</span>
             <span class="pick-sub">${sub} \u00b7 ${n} ex \u00b7 ~${m}m</span>
@@ -1345,21 +1739,24 @@ Store.saveActiveWorkout({
       <div class="sheet-section-label">Scheduled</div>
       ${row(scheduled, 'On the cycle')}
 
-      <div class="sheet-section-label">No gym</div>
-      ${calis.map(a => row(a, 'Bodyweight')).join('')}
+      ${calis.length ? `<div class="sheet-section-label">No gym</div>
+      ${calis.map(a => row(a, 'Bodyweight')).join('')}` : ''}
 
-      <div class="sheet-section-label">Extra</div>
-      ${other.map(a => row(a, a.advancesByDefault === false ? 'Bonus, does not advance' : 'Counts as the slot')).join('')}
+      ${other.length ? `<div class="sheet-section-label">Extra</div>
+      ${other.map(a => row(a, a.advancesByDefault === false ? 'Bonus, does not advance' : 'Counts as the slot')).join('')}` : ''}
 
       <div class="sheet-section-label">Other cycle days</div>
       ${FORGE_DATA.cycleDays.filter(d => d.id !== scheduled.id).map(d => row(d, 'Out of order')).join('')}
 
-      <div class="sheet-note">
+      ${calis.length || other.length ? `<div class="sheet-note">
         Picking a bodyweight or out-of-order day still counts as
         <strong>${scheduled.name}</strong> by default, so tomorrow serves the next
         workout in the cycle. Back &amp; Core and Kettlebell are bonuses and leave the cycle where it is.
         Either way the toggle beside the picker overrides it before you start.
-      </div>
+      </div>` : `<div class="sheet-note">
+        An out-of-order day still counts as <strong>${scheduled.name}</strong> by default,
+        so tomorrow serves the next workout in the cycle. The toggle beside the picker overrides it before you start.
+      </div>`}
     `;
     showPanel('info-panel');
   }
@@ -1411,9 +1808,6 @@ Store.saveActiveWorkout({
     }
     return `
       <div class="action-row ${typeClass}">
-        <button class="rest-link-btn" onclick="FORGE.logRestToday()" aria-label="Log today as a rest day">
-          ✕ Rest
-        </button>
         <button class="start-btn" onclick="FORGE.openStartSheet()">
           START WORKOUT <i class="ti ti-arrow-right"></i>
         </button>
@@ -1458,26 +1852,13 @@ Store.saveActiveWorkout({
       if (isToday) cls += ' today-ring';
       if (isFuture) cls += ' future';
 
-      let body = `<div class="cal-date">${d}</div>`;
+      const mark = dayMark(entries);
+      cls += mark.cls;
+      const body = `<div class="cal-date">${d}</div>${mark.html}`;
 
-      if (entries.length) {
-        // Two codes fit at phone width. Beyond that, show one and a count.
-        const shown = entries.length > 2 ? entries.slice(0, 1) : entries;
-        const chips = shown.map(c =>
-          `<span class="cal-code ${toneOf(c)}">${labelFor(c)}</span>`
-        ).join('');
-        const more = entries.length > 2 ? `<span class="cal-code more">+${entries.length - 1}</span>` : '';
-        body += `<div class="cal-codes">${chips}${more}</div>`;
-      } else if (!isPast) {
-        // Projected schedule for today and ahead
-        const daysAhead = Math.round((thisDate - todayMidnight) / (1000 * 60 * 60 * 24));
-        const fd = FORGE_DATA.cycleDays[projectedIndex(daysAhead)];
-        body += `<div class="cal-codes"><span class="cal-code ${toneOf(fd)} projected">${codeFor(fd.id)}</span></div>`;
-      } else {
-        body += `<div class="cal-codes"><span class="cal-code blank">·</span></div>`;
-      }
-
-      grid += `<div class="${cls}" onclick="FORGE.openDaySheet('${dateStr}')">${body}</div>`;
+      grid += mark.html
+        ? `<div class="${cls}" onclick="FORGE.openDaySheet('${dateStr}')" role="button" data-date="${dateStr}">${body}</div>`
+        : `<div class="${cls}" data-date="${dateStr}">${body}</div>`;
     }
     grid += '</div>';
 
@@ -1495,7 +1876,6 @@ Store.saveActiveWorkout({
           <div><span class="legend-dot" style="background:var(--green)"></span>Cal</div>
           <div><span class="legend-dot" style="background:var(--violet)"></span>Core</div>
           <div><span class="legend-dot" style="background:var(--rose)"></span>KB</div>
-          <div style="color:var(--gray)">✕ Rest</div>
           <button class="legend-key-btn" onclick="FORGE.openKeySheet()">
             <i class="ti ti-help-circle"></i> Key
           </button>
@@ -1507,29 +1887,10 @@ Store.saveActiveWorkout({
   // Full code key. Lives behind a button rather than on the home screen,
   // because a permanent nine-row legend costs more space than it earns.
   function openKeySheet() {
-    const keyRow = d =>
-      `<div class="key-row"><span class="cal-code ${toneOf(d)}">${codeFor(d.id)}</span><span>${d.name}</span></div>`;
-    const rows = FORGE_DATA.cycleDays.map(keyRow).join('');
-    const altRows = Object.values(FORGE_DATA.alternates || {}).map(keyRow).join('');
-
     document.getElementById('info-panel-content').innerHTML = `
       <div class="info-panel-title">Calendar key</div>
-
-      <div class="sheet-section-label">Cycle</div>
       <div class="key-grid">
-        ${rows}
-        <div class="key-row"><span class="cal-code rest">\u2715</span><span>Rest day</span></div>
-      </div>
-
-      <div class="sheet-section-label">Alternates</div>
-      <div class="key-grid">${altRows}</div>
-
-      <div class="sheet-section-label">Size</div>
-      <div class="key-grid">
-        <div class="key-row"><span class="cal-code pwr">\u2212</span><span>Light \u00b7 ~60 min</span></div>
-        <div class="key-row"><span class="cal-code pwr">\u2731</span><span>Normal \u00b7 ~85 min</span></div>
-        <div class="key-row"><span class="cal-code pwr">+</span><span>Extended \u00b7 ~105 min</span></div>
-        <div class="key-row"><span class="cal-code cal">\u2212</span><span>Calisthenics, Back &amp; Core, Kettlebell \u00b7 ~30 / 55 / 80</span></div>
+        <div class="key-row"><span class="key-cell"><span class="day-mark pwr"><i class="ti ti-check"></i></span></span><span>Worked out</span></div>
       </div>
 
       <div class="sheet-section-label">Colour</div>
@@ -1539,155 +1900,60 @@ Store.saveActiveWorkout({
         <div class="key-row"><span class="key-swatch" style="background:var(--green, #10B981)"></span><span>Calisthenics</span></div>
         <div class="key-row"><span class="key-swatch" style="background:var(--violet, #8B5CF6)"></span><span>Back &amp; Core</span></div>
         <div class="key-row"><span class="key-swatch" style="background:var(--rose)"></span><span>Kettlebell</span></div>
-        <div class="key-row"><span class="key-swatch" style="background:var(--gray)"></span><span>Rest</span></div>
       </div>
 
       <div class="sheet-note">
-        So <strong>B1\u2212</strong> is a light Pull A, and <strong>L2+</strong> is an extended Legs B.
-        A day can hold more than one entry; a cell showing <strong>+2</strong> has more than fits.
-        Faded codes on future days are the projected schedule, not something you did.
+        Tap a marked day to see what you did.
       </div>
     `;
     showPanel('info-panel');
   }
 
   // ===== CALENDAR DAY SHEET =====
-  // Tap any day to record what actually happened. This is the override: the
-  // cycle follows the calendar, so correcting a day here corrects what the app
-  // serves you next.
+  // v0.48: only a day worked out opens, and shows what was done, read only.
+  // Empty days do nothing; there is no adding or deleting from the calendar.
   function openDaySheet(dateStr) {
     const todayStr = todayLocal();
     if (dateStr > todayStr) return;   // nothing to record in the future
 
     state._sheetDate = dateStr;
-    const entries = Store.getCompletedDays()
-      .filter(c => c.date === dateStr)
+    const entries = workEntries(Store.getCompletedDays().filter(c => c.date === dateStr))
       .sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1));
+    if (!entries.length) return;
 
     const pretty = new Date(dateStr + 'T12:00:00').toLocaleDateString('default',
       { weekday: 'long', month: 'short', day: 'numeric' });
 
-    const logged = entries.length ? `
-      <div class="sheet-section-label">Logged</div>
-      ${entries.map(c => {
-        const d = dayById(c.dayId);
-        const nm = c.type === 'rest' ? 'Rest day' : (d ? d.name : c.dayId);
-        const sz = c.type === 'rest' ? '' : ` · ${c.size || 'normal'}`;
-        const uid = entryUid(c).replace(/'/g, "\\'");
-        const info = `
-              <div class="sheet-row-name">${nm}</div>
-              <div class="sheet-row-detail">${labelFor(c)}${sz}${c.manual ? ' · added manually' : ''}</div>`;
-        return `
-          <div class="sheet-row">
-            ${logForEntry(c)
-              ? `<button class="sheet-recap" onclick="FORGE.openRecap('${uid}')" aria-label="${nm} recap"><div>${info}</div><span class="sheet-recap-go">Recap <i class="ti ti-chevron-right"></i></span></button>`
-              : `<div>${info}</div>`}
-            <button class="sheet-del" onclick="FORGE.clearDayEntry('${uid}')">
-              <i class="ti ti-trash"></i>
-            </button>
+    const SIZE_WORD = { light: 'Light', normal: 'Normal', extended: 'Extended' };
+    const rows = entries.map(c => {
+      const uid = entryUid(c).replace(/'/g, "\\'");
+      const log = logForEntry(c);
+      const sets = log ? log.exercises.reduce((n, e) => n + e.sets.length, 0) : 0;
+      const meta = [SIZE_WORD[c.size] || 'Normal'];
+      if (log && log.durationMin > 0) meta.push(`${log.durationMin} min`);
+      if (log) meta.push(`${sets} set${sets === 1 ? '' : 's'}`);
+      if (c.manual) meta.push('added by hand');
+      const lines = log ? log.exercises.filter(e => e.sets.length).map(e => `
+            <div class="day-stat-ex">
+              <span class="day-stat-ex-name">${e.name}</span>
+              <span class="day-stat-ex-sets">${e.sets.map(x => showSet(x, exDef(e.id))).join(', ')}</span>
+            </div>`).join('') : '';
+      return `
+          <div class="day-stat">
+            <div class="day-stat-head">${dayMark([c]).html}<span class="day-stat-name">${entryName(c)}</span></div>
+            <div class="day-stat-meta">${meta.join(' \u00b7 ')}</div>
+            ${lines}
+            ${log ? `<button class="skip-btn day-stat-recap" onclick="FORGE.openRecap('${uid}')">Full recap <i class="ti ti-chevron-right"></i></button>` : ''}
           </div>`;
-      }).join('')}
-    ` : '<div class="sheet-empty">Nothing logged this day.</div>';
-
-    const allDays = FORGE_DATA.cycleDays.concat(Object.values(FORGE_DATA.alternates || {}));
-    const options = allDays.map(d => `
-      <button class="sheet-add ${toneOf(d)}"
-              onclick="FORGE.markDay('${d.id}')">${codeFor(d.id)} ${d.name}</button>
-    `).join('');
+    }).join('');
 
     document.getElementById('info-panel-content').innerHTML = `
       <div class="info-panel-title">${pretty}</div>
-      ${logged}
-      <div class="sheet-section-label">Add</div>
-      <button class="sheet-add rest" onclick="FORGE.markDay('rest')">\u2715 Rest day</button>
-      <div class="sheet-add-grid">${options}</div>
-      <div class="sheet-note">Manually added workouts count toward your cycle position. Rest days do not.</div>
+      ${rows}
     `;
     showPanel('info-panel');
   }
 
-  // Writes the entry. Kept separate from the sheet UI so "Log rest day" on
-  // the home screen doesn't have to open and immediately close a panel.
-  function addDayEntry(dateStr, dayId) {
-    if (!dateStr) return;
-    const isRest = dayId === 'rest';
-    const d = isRest ? null : dayById(dayId);
-    const completed = Store.getCompletedDays();
-
-    // Noon on the chosen date keeps ordering sane against same-day workouts
-    const stamp = new Date(dateStr + 'T12:00:00').toISOString();
-
-    // An alternate that does not advance (Back & Core, Kettlebell) is logged as a bonus.
-    // Anything on the cycle takes its own slot.
-    let slot = null;
-    if (!isRest) {
-      const onCycle = FORGE_DATA.cycleDays.some(c => c.id === dayId);
-      slot = onCycle ? dayId : (d && d.advancesByDefault !== false ? nextDay().id : null);
-    }
-    completed.push({
-      date: dateStr,
-      type: isRest ? 'rest' : d.type,
-      dayId: isRest ? 'rest' : dayId,
-      size: 'normal',
-      completedAt: stamp,
-      manual: true,
-      slotId: slot
-    });
-    completed.sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1));
-    Store.set('completedDays', completed);
-
-    refreshCycle();
-    state._calendarNavActive = true;
-  }
-
-  function markDay(dayId) {
-    const dateStr = state._sheetDate;
-    if (!dateStr) return;
-    addDayEntry(dateStr, dayId);
-    openDaySheet(dateStr);
-    refreshView();
-  }
-
-  // Re-render whichever tab is showing. The day sheet opens from both Home
-  // (week strip) and Tracker (calendar), so edits must refresh the right one.
-  function refreshView() {
-    renderTab(state.currentTab || 'home');
-  }
-
-  function clearDayEntry(uid) {
-    const completed = Store.getCompletedDays();
-    const target = completed.find(c => entryUid(c) === uid);
-    if (!target) return;
-
-    // A logged workout also owns rows in forge_logs. Drop those too, or the
-    // next launch rebuilds the entry straight back onto the calendar.
-    let touched = [];
-    if (!target.manual && target.dayId && target.dayId !== 'rest') {
-      const logs = Store.getLogs();
-      if (logs[target.dayId]) {
-        logs[target.dayId].filter(l => l.completedAt === target.completedAt)
-          .forEach(l => (l.exercises || []).forEach(e => touched.push(e.id)));
-        logs[target.dayId] = logs[target.dayId].filter(l => l.completedAt !== target.completedAt);
-        if (!logs[target.dayId].length) delete logs[target.dayId];
-        Store.saveLogs(logs);
-      }
-    }
-
-    Store.set('completedDays', completed.filter(c => entryUid(c) !== uid));
-    rebuildRecords(touched);   // records set in the deleted workout go with it
-    refreshCycle();
-    state._calendarNavActive = true;
-    openDaySheet(state._sheetDate);
-    refreshView();
-  }
-
-  function logRestToday() {
-    const today = todayLocal();
-    // One rest mark per day: a second tap used to add a second one.
-    if (Store.getCompletedDays().some(c => c.date === today && c.type === 'rest')) return;
-    addDayEntry(today, 'rest');
-    renderHome(document.getElementById('main-content'));
-  }
 
   function calendarPrev() {
     state.calendarMonth--;
@@ -1811,7 +2077,7 @@ Store.saveActiveWorkout({
           <div class="${numCls}">${done ? '<i class="ti ti-check" style="font-size:14px"></i>' : String(i + 1).padStart(2, '0')}</div>
           <div class="wo-item-info">
             <div class="wo-item-name">${ex.name}${added ? `<span class="primer-tag added-tag">Added</span>` : ex.isFinisher ? `<span class="finisher-tag">Finisher</span>` : ex.isPrimer ? `<span class="primer-tag">Primer</span>` : ''}</div>
-            <div class="wo-item-detail">${isCardio(ex) ? (log.sets.length ? log.sets[log.sets.length - 1].display : 'Time · distance · level') : `${ex.sets} × ${shortReps(ex.reps)} · rest ${shortRest(ex.restLabel)}`}</div>
+            <div class="wo-item-detail">${isCardio(ex) ? (log.sets.length ? showSet(log.sets[log.sets.length - 1], ex) : 'Time · distance · level') : `${ex.sets} × ${shortReps(ex.reps)} · rest ${shortRest(ex.restLabel)}`}</div>
           </div>
           ${removable ? `<button class="wo-remove" onclick="event.stopPropagation();FORGE.removeAdded(${i})" aria-label="Remove ${ex.name}"><i class="ti ti-x"></i></button>` : ''}
           <div class="wo-item-status"><i class="ti ti-chevron-right"></i></div>
@@ -1881,6 +2147,109 @@ Store.saveActiveWorkout({
     return String(Math.round(n * 10) / 10);
   }
 
+  // ===== UNITS (v0.45) =====
+  // Storage never changes: weights are lb, cardio distance is the machine's
+  // own unit (mi on treadmill, bike and elliptical; m on the rower; floors on
+  // the stair stepper). Settings pick how numbers are SHOWN and TYPED, and
+  // everything converts at the screen. Switching back and forth can't touch a
+  // single stored number. On lb, every helper hands back exactly what the app
+  // showed before v0.45 (stored display text, raw typed numbers).
+  const LB_PER_KG = 2.20462262185;
+  const KM_PER_MI = 1.609344;
+  const M_PER_YD = 0.9144;
+  function isKg() { return state.weightUnit === 'kg'; }
+  function wUnit() { return isKg() ? 'kg' : 'lb'; }
+  // lb in, the number to show out (kg to 0.1). lb passes through untouched.
+  function shownW(lb) {
+    if (!isKg() || typeof lb !== 'number') return lb;
+    return Math.round(lb / LB_PER_KG * 10) / 10;
+  }
+  // A typed number in, lb to store. Kept unrounded, so 100 kg reads 100 again.
+  function storedW(v) { return isKg() ? v * LB_PER_KG : v; }
+  // The text a new set is stored with: lb, as before. A kg-typed number is
+  // rounded to 0.1 lb for the text only; the number itself keeps full precision.
+  // A long fraction (a carried-over kg value saved on lb, v0.47) rounds too;
+  // a number typed in lb keeps its text exactly as before.
+  function lbText(lb) {
+    const long = Math.abs(lb * 100 - Math.round(lb * 100)) > 1e-6;
+    return isKg() || long ? fmtLoad(lb) : String(lb);
+  }
+  // The +/- buttons: 5 lb, or 2.5 kg (the smallest pair of plates).
+  function wStep() { return isKg() ? 2.5 : 5; }
+  // Cardio distance follows the Distance switch (v0.46): miles or km for the
+  // treadmill, bike and elliptical; yards or meters for the rower. Floors are
+  // floors either way. Stored numbers stay in the machine's own unit.
+  function distOf(ex) {
+    const d = (ex && ex.dist) || { label: 'Distance', unit: 'mi' };
+    if (d.unit === 'mi' && state.distUnit === 'km') return { label: d.label, unit: 'km', f: KM_PER_MI };
+    if (d.unit === 'm' && state.distUnit !== 'km') return { label: d.label, unit: 'yd', f: 1 / M_PER_YD };
+    return { label: d.label, unit: d.unit, f: 1 };
+  }
+  // What's typed on an open exercise, kept in stored units when you leave
+  // for another tab, so it comes back (in the new units, if you switched
+  // them in Settings) instead of being wiped. Used once, by the next render
+  // of the same exercise and set. v0.46.
+  function captureDraft() {
+    if (!state.workoutActive || state.workoutPhase !== 'exercise') return;
+    const num = id => {
+      const el = document.getElementById(id);
+      if (!el || el.value.trim() === '') return null;
+      const v = parseFloat(el.value);
+      return isFinite(v) ? v : null;
+    };
+    const ex = activeExercises()[state.currentExerciseIndex];
+    if (!ex) return;
+    const d = { ex: state.currentExerciseIndex, set: state.currentSetIndex, edit: state.editingSetIndex };
+    if (isCardio(ex)) {
+      if (!document.getElementById('cardio-min')) return;
+      const dist = num('cardio-dist');
+      const exact = carriedValue('cardio-dist');
+      d.cardio = { min: num('cardio-min') || 0, dist: exact !== null ? exact : dist ? dist / distOf(ex).f : 0, level: num('cardio-level') || 0 };
+    } else {
+      const w = num('weight-input');
+      d.w = w === null ? null : typedW();
+      d.reps = num('reps-input');
+      d.secs = num('seconds-input');
+      if (isBwMove(ex) && state.bw) d.bw = Object.assign({}, state.bw);
+      if (d.w === null && d.reps === null && d.secs === null) return;
+    }
+    state.inputDraft = d;
+  }
+  function takeDraft() {
+    const d = state.inputDraft;
+    state.inputDraft = null;
+    if (!d || d.ex !== state.currentExerciseIndex || d.set !== state.currentSetIndex || d.edit !== state.editingSetIndex) return null;
+    return d;
+  }
+  // A carried-over number shows rounded in the new units (135 lb as 61.2 kg).
+  // If the box still holds exactly that, the exact stored value is the one
+  // meant, so a round trip saves 135, not 134.9. Edit it and what you typed
+  // counts. v0.47.
+  function carriedValue(id) {
+    const el = document.getElementById(id);
+    const c = state.carried[id];
+    return el && c && el.value.trim() === String(c.shown) ? c.v : null;
+  }
+  // The weight box as lb to store.
+  function typedW() {
+    const exact = carriedValue('weight-input');
+    if (exact !== null) return exact;
+    const el = document.getElementById('weight-input');
+    return storedW(parseFloat(el && el.value) || 0);
+  }
+  // Meters and yards read as whole numbers; miles and km to 0.01.
+  function distNum(v, unit) { return unit === 'm' || unit === 'yd' ? Math.round(v) : cardioNum(v); }
+  // A logged set as text in the current units. On lb (and miles) this is the
+  // text it was stored with, unchanged.
+  function showSet(set, ex) {
+    if (!set) return '';
+    if (set.cardio) {
+      if (distOf(ex).f === 1) return set.display;
+      return cardioDisplay(ex, set.cardio, true);
+    }
+    return isKg() ? readSet(set).label : set.display;
+  }
+
   function pairDisplay(entered, reps) {
     return `2\u00d7${fmtLoad(entered)} \u00d7 ${reps}`;
   }
@@ -1890,7 +2259,7 @@ Store.saveActiveWorkout({
     const input = document.getElementById('weight-input');
     if (!out || !input) return;
     const v = parseFloat(input.value) || 0;
-    const unit = state.weightUnit === 'kg' ? 'kg' : 'lb';
+    const unit = wUnit();
     out.innerHTML = `\u00d7 2 = <b>${fmtLoad(v * 2)}</b> ${unit} total`;
   }
 
@@ -2015,7 +2384,7 @@ Store.saveActiveWorkout({
       setIndicators += `
         <div class="${cls}${isEditing ? ' editing' : ''}" ${loggedSet ? `onclick="FORGE.editSet(${s})" style="cursor:pointer;"` : ''}>
           <div class="si-label">${loggedSet ? (isEditing ? `Set ${s+1} ✎` : `Set ${s+1} ✓`) : s === currentSet ? `Set ${s+1} · now` : `Set ${s+1}`}</div>
-          <div class="si-data">${loggedSet ? `${loggedSet.display}` : '—'}</div>
+          <div class="si-data">${loggedSet ? `${showSet(loggedSet, ex)}` : '—'}</div>
         </div>
       `;
     }
@@ -2030,7 +2399,6 @@ Store.saveActiveWorkout({
     const isBW = ex.weightMode === 'bw';
     const isBWPlus = ex.weightMode === 'bw-plus';
     const isBWMinus = ex.weightMode === 'bw-minus';
-    const hasBWModes = isBW || isBWPlus || isBWMinus;
     // First set's prefill from last session: the number typed then (assist or
     // added), not total load minus today's bodyweight, so a lighter you still
     // opens on BW-60. Falls back to the old math when the toggle has changed.
@@ -2042,23 +2410,63 @@ Store.saveActiveWorkout({
       : (log.sets.length > 0
           ? enteredOf(log.sets[log.sets.length - 1], ex)
           : (prevData ? prevEnteredOf(prevData) : ''));
-    const unit = state.weightUnit === 'kg' ? 'kg' : 'lb';
+    const unit = wUnit();
+    const draft = takeDraft();
+    let lastShown = draft && draft.w !== null ? Math.round(shownW(draft.w) * 10) / 10
+      : typeof lastWeight === 'number' ? shownW(lastWeight) : lastWeight;
+    state.carried = draft && draft.w !== null ? { 'weight-input': { shown: lastShown, v: draft.w } } : {};
     const paired = isPaired(ex);
+    // Bodyweight moves (v0.49): one signed number, not the BW/BW+/BW-/Free toggle.
+    const bwMove = isBwMove(ex);
+    let bwT = null;
+    if (bwMove) {
+      if (draft && draft.bw) {
+        state.bw = Object.assign({}, draft.bw);
+      } else {
+        const start = editingSet ? bwStartOf(editingSet)
+          : log.sets.length > 0 ? bwStartOf(log.sets[log.sets.length - 1])
+          : prevData && prevData.add !== null ? { mag: Math.abs(prevData.add), sign: Math.sign(prevData.add), pending: false }
+          : { mag: 0, sign: 0, pending: false };
+        state.bw = { sign: start.sign, pending: start.pending };
+        lastShown = start.mag > 0 ? Math.round(shownW(start.mag) * 10) / 10 : 0;
+        // The exact stored number behind a rounded kg box (as v0.47 does for drafts).
+        state.carried = start.mag > 0 ? { 'weight-input': { shown: lastShown, v: start.mag } } : {};
+      }
+      if (!(parseFloat(lastShown) > 0)) { state.bw.sign = 0; state.bw.pending = false; }
+      bwT = bwTexts(state.bw, lastShown);
+    }
     const loadLabel = isBWPlus ? `Added · ${unit}` : isBWMinus ? `Assist · ${unit}` : paired ? `Per hand · ${unit}` : `Load · ${unit}`;
 
     // Build rep options (or seconds for time-tracked exercises)
     const isTimeMode = ex.trackMode === 'time';
+    // A carry (v0.48) logs weight and time: the weight box plus the stopwatch.
+    const isCarry = !!ex.timed && !isTimeMode;
     // Every new set opens on the program's rep target (v0.36), so a short set
     // doesn't hide what you were aiming for. "To failure" and "max" moves have
     // no target, so they carry the last set's count instead.
     const hasRepTarget = /\d/.test(String(ex.reps));
     const lastReps = log.sets.length > 0 ? parseInt(log.sets[log.sets.length - 1].reps) : 0;
     const repsValue = isTimeMode ? 0
+      : draft && draft.reps !== null ? draft.reps
       : editingSet ? (parseInt(editingSet.reps) || 0)
       : (!hasRepTarget && lastReps) ? lastReps
       : getDefaultReps(ex.reps);
-    const lastSeconds = isTimeMode ? (editingSet ? editingSet.reps : (log.sets.length > 0 ? log.sets[log.sets.length - 1].reps : 30)) : 0;
+    const holdSeconds = isTimeMode ? (draft && draft.secs !== null ? draft.secs : editingSet ? editingSet.reps : (log.sets.length > 0 ? log.sets[log.sets.length - 1].reps : 30)) : 0;
+    const lastSeconds = isCarry ? carrySeconds(ex, log, editingSet, draft, prevSecs(ex.id, day.id)) : holdSeconds;
     const allSetsDone = currentSet >= numSets;
+    // Stopwatch and seconds box: dead hangs and planks alone, carries under the weight.
+    const timeRows = `
+            <div class="stopwatch-widget ${state.stopwatchRunning ? 'running' : ''}" onclick="FORGE.toggleStopwatch()" id="stopwatch-widget" role="button" aria-label="Start or stop the stopwatch">
+              <i class="ti ti-${state.stopwatchRunning ? 'player-stop' : 'player-play'} stopwatch-icon"></i>
+              <span class="stopwatch-time" id="stopwatch-display">${state.stopwatchRunning ? formatTime(state.stopwatchElapsed) : 'Tap to time'}</span>
+            </div>
+            <div class="reps-row">
+              <button class="reps-adj" onclick="FORGE.adjSeconds(-5)" aria-label="Minus 5 seconds">−5</button>
+              <label class="load-label" for="seconds-input">Seconds</label>
+              <input type="number" class="reps-input" id="seconds-input" value="${lastSeconds}" inputmode="numeric" enterkeyhint="done" placeholder="0">
+              <button class="reps-adj" onclick="FORGE.adjSeconds(5)" aria-label="Plus 5 seconds">+5</button>
+            </div>
+`;
 
     // Trend reads the shared history; once a move has any logged session the
     // card is a button that opens its history sheet (v0.29).
@@ -2103,7 +2511,7 @@ Store.saveActiveWorkout({
         <button class="action-btn" onclick="window.open('${ex.video}', '_blank')">
           <i class="ti ti-player-play"></i> Demo
         </button>
-        ${!isBW && !isTimeMode && !ex.kb ? `
+        ${!isBW && !bwMove && !isTimeMode && !ex.kb ? `
         <button class="action-btn" onclick="FORGE.openPlateCalc()">
           <i class="ti ti-barbell"></i> Plates
         </button>` : ''}
@@ -2125,7 +2533,7 @@ Store.saveActiveWorkout({
         ` : `
         <div class="stat-card">
           <div class="stat-label">Last time</div>
-          <div class="stat-value">${prevData ? (prevData.label || (paired ? '2\u00d7' + fmtLoad(prevData.weight) : prevData.weight) + ' ' + unit) : '—'}</div>
+          <div class="stat-value">${prevData ? (prevData.label || (paired ? '2\u00d7' + fmtLoad(shownW(prevData.weight)) : shownW(prevData.weight)) + ' ' + unit) : '—'}</div>
           <div class="stat-detail">${prevData ? prevData.detail : 'No data'}</div>
         </div>
         <div class="stat-card">
@@ -2144,49 +2552,44 @@ Store.saveActiveWorkout({
         </button>
         <button class="skip-btn add-set-btn" onclick="FORGE.addSet()"><i class="ti ti-plus"></i> Add a set</button>
       ` : `
-        ${hasBWModes ? `
-          <div class="bw-toggle ${typeClass}" id="bw-toggle">
-            <button class="bw-btn ${isBW ? 'active' : ''}" onclick="FORGE.setBWMode('bw')">BW</button>
-            <button class="bw-btn ${isBWPlus ? 'active' : ''}" onclick="FORGE.setBWMode('bw-plus')">BW+</button>
-            <button class="bw-btn ${isBWMinus ? 'active' : ''}" onclick="FORGE.setBWMode('bw-minus')">BW−</button>
-            <button class="bw-btn ${!hasBWModes ? 'active' : ''}" onclick="FORGE.setBWMode('free')">Free</button>
-          </div>
-        ` : ''}
-
         <div class="load-block ${typeClass}">
-          ${isTimeMode ? `
-            <div class="stopwatch-widget ${state.stopwatchRunning ? 'running' : ''}" onclick="FORGE.toggleStopwatch()" id="stopwatch-widget" role="button" aria-label="Start or stop the stopwatch">
-              <i class="ti ti-${state.stopwatchRunning ? 'player-stop' : 'player-play'} stopwatch-icon"></i>
-              <span class="stopwatch-time" id="stopwatch-display">${state.stopwatchRunning ? formatTime(state.stopwatchElapsed) : 'Tap to time'}</span>
-            </div>
-            <div class="reps-row">
-              <button class="reps-adj" onclick="FORGE.adjSeconds(-5)" aria-label="Minus 5 seconds">−5</button>
-              <label class="load-label" for="seconds-input">Seconds</label>
-              <input type="number" class="reps-input" id="seconds-input" value="${lastSeconds}" inputmode="numeric" enterkeyhint="done" placeholder="0">
-              <button class="reps-adj" onclick="FORGE.adjSeconds(5)" aria-label="Plus 5 seconds">+5</button>
-            </div>
-          ` : `
+          ${isTimeMode ? timeRows : `
             <div class="load-row">
-              ${isBW ? `
+              ${bwMove ? `
+                <button class="load-adj" onclick="FORGE.adjWeight(-1)" aria-label="Minus ${wStep()}: less added weight or more assistance">−${wStep()}</button>
+                <div class="load-center">
+                  <label class="load-label" for="weight-input" id="bw-label">${bwT.label}</label>
+                  <input type="number" class="load-input" id="weight-input" value="${lastShown}" inputmode="decimal" enterkeyhint="done" placeholder="0" min="0" oninput="FORGE.bwTyped()">
+                  <div class="bw-readout${bwT.need ? ' need' : ''}" id="bw-readout" aria-live="polite">${bwT.readout}</div>
+                </div>
+                <button class="load-adj" onclick="FORGE.adjWeight(1)" aria-label="Plus ${wStep()}: more added weight or less assistance">+${wStep()}</button>
+              ` : isBW ? `
                 <span style="width:56px"></span>
                 <div class="load-center"><span class="load-label">Bodyweight</span><span class="load-bw">BW</span></div>
                 <span style="width:56px"></span>
               ` : `
-                <button class="load-adj" onclick="FORGE.adjWeight(-5)" aria-label="Minus 5">−5</button>
+                <button class="load-adj" onclick="FORGE.adjWeight(-1)" aria-label="Minus ${wStep()}">−${wStep()}</button>
                 <div class="load-center">
                   <label class="load-label" for="weight-input">${loadLabel}</label>
-                  <input type="number" class="load-input" id="weight-input" value="${lastWeight}" inputmode="decimal" enterkeyhint="done" placeholder="0"${paired ? ' oninput="FORGE.updatePairTotal()"' : ''}>
-                  ${paired ? `<div class="load-total" id="load-total">\u00d7 2 = <b>${fmtLoad((parseFloat(lastWeight) || 0) * 2)}</b> ${unit} total</div>` : ''}
+                  <input type="number" class="load-input" id="weight-input" value="${lastShown}" inputmode="decimal" enterkeyhint="done" placeholder="0"${paired ? ' oninput="FORGE.updatePairTotal()"' : ''}>
+                  ${paired ? `<div class="load-total" id="load-total">\u00d7 2 = <b>${fmtLoad((parseFloat(lastShown) || 0) * 2)}</b> ${unit} total</div>` : ''}
                 </div>
-                <button class="load-adj" onclick="FORGE.adjWeight(5)" aria-label="Plus 5">+5</button>
+                <button class="load-adj" onclick="FORGE.adjWeight(1)" aria-label="Plus ${wStep()}">+${wStep()}</button>
               `}
             </div>
+            ${bwMove ? `
+            <div class="bw-sign${bwT.need ? ' need' : ''}" id="bw-sign"${bwT.need ? '' : ' hidden'}>
+              <button type="button" class="bw-sign-btn" data-s="1" onpointerdown="event.preventDefault(); FORGE.bwPickSign(1)" onclick="FORGE.bwPickSign(1)" aria-label="Added weight">+ Added</button>
+              <button type="button" class="bw-sign-btn" data-s="-1" onpointerdown="event.preventDefault(); FORGE.bwPickSign(-1)" onclick="FORGE.bwPickSign(-1)" aria-label="Assistance">\u2212 Assist</button>
+            </div>` : ''}
+            ${isCarry ? timeRows : `
             <div class="reps-row">
               <button class="reps-adj" onclick="FORGE.adjReps(-1)" aria-label="Minus 1 rep">−1</button>
               <label class="load-label" for="reps-input">Reps</label>
               <input type="number" class="reps-input" id="reps-input" value="${repsValue}" inputmode="numeric" enterkeyhint="done" placeholder="0">
               <button class="reps-adj" onclick="FORGE.adjReps(1)" aria-label="Plus 1 rep">+1</button>
             </div>
+            `}
           `}
         </div>
 
@@ -2255,38 +2658,46 @@ Store.saveActiveWorkout({
     const ex = activeExercises()[state.currentExerciseIndex];
     const log = state.activeWorkoutLog.exercises[state.currentExerciseIndex];
     if (isCardio(ex)) { saveCardio(ex, log, null); return; }
+    if (isBwMove(ex) && !bwCommit(ex)) return;   // a typed number needs + or − first
     const isBW = ex.weightMode === 'bw';
 
-   let weight, reps, display, entered = null;
+   let weight, reps, display, entered = null, secs = null;
 
     if (ex.trackMode === 'time') {
       weight = state.bodyWeight;
       const seconds = parseInt(document.getElementById('seconds-input').value) || 0;
       reps = String(seconds);
       display = `BW · ${seconds}s`;
+    } else if (ex.timed) {
+      // A carry (v0.48): the weight and how long you walked, no reps.
+      entered = typedW();
+      weight = entered;
+      secs = parseInt(document.getElementById('seconds-input').value) || 0;
+      reps = `${secs}s`;
+      display = `${isPaired(ex) ? '2\u00d7' : ''}${lbText(entered)} \u00b7 ${secs}s`;
     } else if (isBW) {
       weight = state.bodyWeight;
       reps = document.getElementById('reps-input').value;
       display = `BW × ${reps}`;
     } else {
-      entered = parseFloat(document.getElementById('weight-input').value) || 0;
+      entered = typedW();
       reps = document.getElementById('reps-input').value;
       weight = entered;
 
       if (ex.weightMode === 'bw-plus') {
-        display = `BW+${entered} × ${reps}`;
+        display = `BW+${lbText(entered)} × ${reps}`;
         weight = state.bodyWeight + entered;
       } else if (ex.weightMode === 'bw-minus') {
-        display = `BW-${entered} × ${reps}`;
+        display = `BW-${lbText(entered)} × ${reps}`;
         weight = Math.max(0, state.bodyWeight - entered);
       } else if (isPaired(ex)) {
         display = pairDisplay(entered, reps);
       } else {
-        display = `${entered} × ${reps}`;
+        display = `${lbText(entered)} × ${reps}`;
       }
     }
 
-    const repsNum = reps === 'F' ? 0 : parseInt(reps) || 0;
+    const repsNum = secs !== null || reps === 'F' ? 0 : parseInt(reps) || 0;
 
     log.sets.push({
       weight: weight,
@@ -2295,6 +2706,7 @@ Store.saveActiveWorkout({
       repsDisplay: reps,
       display: display,
       timestamp: Date.now(),
+      ...(secs !== null ? { secs: secs } : {}),
       ...(isPaired(ex) ? { perHand: true } : {})
     });
 
@@ -2312,6 +2724,11 @@ Store.saveActiveWorkout({
       const seconds = parseInt(reps) || 0;
       if (seconds > 0) {
         const isPR = checkAndUpdateTimePR(ex.id, ex.name, seconds);
+        if (isPR) showPRCelebration(ex, isPR);
+      }
+    } else if (secs !== null) {
+      if (secs > 0 && weight > 0) {
+        const isPR = checkAndUpdatePR(ex.id, ex.name, weight, 0, entered, ex, secs);
         if (isPR) showPRCelebration(ex, isPR);
       }
     } else if (repsNum > 0 && (weight > 0 || ex.weightMode === 'bw')) {
@@ -2336,37 +2753,45 @@ Store.saveActiveWorkout({
     const log = state.activeWorkoutLog.exercises[state.currentExerciseIndex];
     const idx = state.editingSetIndex;
     if (isCardio(ex)) { saveCardio(ex, log, idx); return; }
+    if (isBwMove(ex) && !bwCommit(ex)) return;
     const isBW = ex.weightMode === 'bw';
 
-    let weight, reps, display, entered = null;
+    let weight, reps, display, entered = null, secs = null;
 
     if (ex.trackMode === 'time') {
       weight = state.bodyWeight;
       const seconds = parseInt(document.getElementById('seconds-input').value) || 0;
       reps = String(seconds);
       display = `BW · ${seconds}s`;
+    } else if (ex.timed) {
+      // A carry (v0.48): the weight and how long you walked, no reps.
+      entered = typedW();
+      weight = entered;
+      secs = parseInt(document.getElementById('seconds-input').value) || 0;
+      reps = `${secs}s`;
+      display = `${isPaired(ex) ? '2\u00d7' : ''}${lbText(entered)} \u00b7 ${secs}s`;
     } else if (isBW) {
       weight = state.bodyWeight;
       reps = document.getElementById('reps-input').value;
       display = `BW × ${reps}`;
     } else {
-      entered = parseFloat(document.getElementById('weight-input').value) || 0;
+      entered = typedW();
       reps = document.getElementById('reps-input').value;
       weight = entered;
       if (ex.weightMode === 'bw-plus') {
-        display = `BW+${entered} × ${reps}`;
+        display = `BW+${lbText(entered)} × ${reps}`;
         weight = state.bodyWeight + entered;
       } else if (ex.weightMode === 'bw-minus') {
-        display = `BW-${entered} × ${reps}`;
+        display = `BW-${lbText(entered)} × ${reps}`;
         weight = Math.max(0, state.bodyWeight - entered);
       } else if (isPaired(ex)) {
         display = pairDisplay(entered, reps);
       } else {
-        display = `${entered} × ${reps}`;
+        display = `${lbText(entered)} × ${reps}`;
       }
     }
 
-    const repsNum = reps === 'F' ? 0 : parseInt(reps) || 0;
+    const repsNum = secs !== null || reps === 'F' ? 0 : parseInt(reps) || 0;
 
     log.sets[idx] = {
       weight: weight,
@@ -2375,6 +2800,7 @@ Store.saveActiveWorkout({
       repsDisplay: reps,
       display: display,
       timestamp: Date.now(),
+      ...(secs !== null ? { secs: secs } : {}),
       ...(isPaired(ex) ? { perHand: true } : {})
     };
 
@@ -2525,11 +2951,11 @@ Store.saveActiveWorkout({
       const ex = exDef(exLog.id);
       const row = { name: exLog.name, added: !!exLog.added, now: '', last: '', dir: '', delta: '', pr: false };
       rows.push(row);
-      if (isCardio(ex)) { row.now = String(exLog.sets[0].display || ''); return; }
+      if (isCardio(ex)) { row.now = String(showSet(exLog.sets[0], ex) || ''); return; }
 
       const h = exerciseHistory(exLog.id);
       const cur = h.sessions.find(x => x.t === curT);
-      if (!cur) { row.now = String(exLog.sets[0].display || ''); return; }
+      if (!cur) { row.now = String(showSet(exLog.sets[0], ex) || ''); return; }
       row.now = histTopLabel(h.kind, cur);
       // A 0 lb set can't be a record (v0.34), so it can't be a PR here either.
       row.pr = cur.isPR && !(h.kind === 'load' && cur.top.score <= 0);
@@ -2631,7 +3057,7 @@ Store.saveActiveWorkout({
         </div>` : ''}
 
         <div class="rc-foot">
-          ${r.loadNow > 0 && r.metric === 'volume' ? `<div><span>Load moved</span><span class="rc-fv">${r.loadNow.toLocaleString('en-US')} lb${r.loadPct ? ` <b class="${r.loadPct > 0 ? 'up' : 'down'}">${r.loadPct > 0 ? '↑' : '↓'} ${Math.abs(r.loadPct)}%</b>` : ''}</span></div>` : ''}
+          ${r.loadNow > 0 && r.metric === 'volume' ? `<div><span>Load moved</span><span class="rc-fv">${r.loadNow.toLocaleString('en-US')} ${wUnit()}${r.loadPct ? ` <b class="${r.loadPct > 0 ? 'up' : 'down'}">${r.loadPct > 0 ? '↑' : '↓'} ${Math.abs(r.loadPct)}%</b>` : ''}</span></div>` : ''}
           <div><span>Time</span><span class="rc-fv">${mins} min${timeLine ? ` <i class="rc-dim">${timeLine}</i>` : ''}</span></div>
           ${past ? '' : `<div><span>Next up</span><span class="rc-fv">${next.name} · ${next.label}</span></div>`}
         </div>
@@ -2842,11 +3268,117 @@ Store.saveActiveWorkout({
 
   // The BW+ / BW- toggle used to reset to the data.js default every session.
   // The pick is now saved per exercise and applied everywhere that id appears.
+  // v0.49: bodyweight moves log one signed number (0 = body weight, above
+  // is added weight, below is assistance), and the sign picks BW / BW+ /
+  // BW- when the set is saved. The Free option is gone from those moves: a
+  // saved Free pick (the toggle never came back after tapping it) goes back
+  // to the signed number. Sets already logged as Free stay as typed.
   function applyBwModes() {
-    const modes = Store.getSettings().bwModes || {};
+    const settings = Store.getSettings();
+    const modes = settings.bwModes || {};
+    const freed = [];
     allMoveDefs().forEach(ex => {
-      if (modes[ex.id]) ex.weightMode = modes[ex.id];
+      if (ex.baseMode === undefined) ex.baseMode = ex.weightMode;
+      const pick = modes[ex.id];
+      if (!pick) return;
+      if (isBwBase(ex) && !/^bw/.test(pick)) { freed.push(ex.id); return; }
+      ex.weightMode = pick;
     });
+    if (freed.length) {
+      freed.forEach(id => { delete modes[id]; });
+      settings.bwModes = modes;
+      Store.saveSettings(settings);
+      // A record set in Free mode ranked as added weight ("100 lb" beat
+      // BW+25 for good). Rebuilt from the logged sets on the BW scale.
+      rebuildRecords(freed);
+    }
+  }
+  function isBwBase(ex) { return !!ex && /^bw/.test(ex.baseMode || ex.weightMode); }
+  // A bodyweight move that logs reps against a load (not a timed hold).
+  function isBwMove(ex) { return isBwBase(ex) && ex.trackMode !== 'time' && !ex.timed; }
+  // What 0 saves as: plain BW on moves that start there, BW+0 on the ones
+  // the program starts on BW+ (dips, pull-ups), as before.
+  function bwZeroMode(ex) { return (ex.baseMode || ex.weightMode) === 'bw' ? 'bw' : 'bw-plus'; }
+  // A logged set as the signed number. A Free set (old data) has no sign:
+  // its number comes back and a sign must be picked before it saves again.
+  function bwStartOf(set) {
+    const x = readSetLb(set);
+    if (x.form === 'signed') return { mag: Math.abs(x.add), sign: Math.sign(x.add), pending: false };
+    if (x.form === 'free' || x.form === 'pair') return { mag: x.load || 0, sign: 0, pending: (x.load || 0) > 0 };
+    return { mag: 0, sign: 0, pending: false };
+  }
+  function bwTexts(b, shown) {
+    const unit = wUnit();
+    const n = parseFloat(shown) || 0;
+    if (n <= 0) return { label: 'Load · ' + unit, readout: 'Body Weight', need: false };
+    if (b.pending || !b.sign) return { label: 'Load · ' + unit, readout: 'Added or assist?', need: true };
+    return b.sign > 0
+      ? { label: 'Added · ' + unit, readout: `BW + ${fmtLoad(n)} ${unit}`, need: false }
+      : { label: 'Assist · ' + unit, readout: `BW \u2212 ${fmtLoad(n)} ${unit}`, need: false };
+  }
+  // Repaint the label, readout and sign buttons in place (no re-render, so
+  // the reps box keeps what was typed).
+  function bwRefresh(flash) {
+    const input = document.getElementById('weight-input');
+    const b = state.bw;
+    if (!input || !b) return;
+    const t = bwTexts(b, input.value);
+    const lab = document.getElementById('bw-label');
+    const out = document.getElementById('bw-readout');
+    const signs = document.getElementById('bw-sign');
+    if (lab) lab.textContent = t.label;
+    if (out) { out.textContent = t.readout; out.classList.toggle('need', t.need); out.classList.toggle('flash', !!flash && t.need); }
+    if (signs) {
+      const was = signs.hidden;
+      // v0.49.1: once picked, the row stays (the pick lit) until the number
+      // goes back to 0 or is typed again. Hiding it moved the reps row up
+      // under the finger, and the same tap hit +1.
+      signs.hidden = !(t.need || (b.picked && (parseFloat(input.value) || 0) > 0));
+      signs.classList.toggle('need', t.need);
+      signs.querySelectorAll('.bw-sign-btn').forEach(btn =>
+        btn.classList.toggle('on', !t.need && Number(btn.dataset.s) === b.sign));
+      // With the keyboard up the buttons could sit under it. Bring them into
+      // view the moment they appear.
+      if (was && !signs.hidden && signs.scrollIntoView) signs.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }
+  function bwTyped() {
+    const input = document.getElementById('weight-input');
+    if (!input || !state.bw) return;
+    const n = parseFloat(input.value) || 0;
+    state.bw.sign = 0;
+    state.bw.pending = n > 0;
+    state.bw.picked = false;
+    bwRefresh();
+  }
+  function bwPickSign(sign) {
+    const input = document.getElementById('weight-input');
+    if (!input || !state.bw || !((parseFloat(input.value) || 0) > 0)) return;
+    state.bw.sign = sign > 0 ? 1 : -1;
+    state.bw.pending = false;
+    state.bw.picked = true;
+    bwRefresh();
+    // The buttons act on touch-down (v0.49.1), before the keyboard closes and
+    // the page jumps under the finger. Close it now that the number is done.
+    if (document.activeElement === input) input.blur();
+  }
+  // At save: refuse a typed number with no sign, else set the move's mode
+  // from the sign (kept per move, as the old toggle was). false = not saved.
+  function bwCommit(ex) {
+    const input = document.getElementById('weight-input');
+    const b = state.bw;
+    if (!input || !b) return true;
+    const n = parseFloat(input.value) || 0;
+    if (n > 0 && (b.pending || !b.sign)) { bwRefresh(true); return false; }
+    const mode = n > 0 ? (b.sign > 0 ? 'bw-plus' : 'bw-minus') : bwZeroMode(ex);
+    if (ex.weightMode !== mode) {
+      ex.weightMode = mode;
+      const s = Store.getSettings();
+      s.bwModes = Object.assign({}, s.bwModes, { [ex.id]: mode });
+      Store.saveSettings(s);
+      applyBwModes();
+    }
+    return true;
   }
 
   // Records migrated from v1 never knew a set was assisted, so every assisted
@@ -2915,16 +3447,21 @@ Store.saveActiveWorkout({
     if (a.mode === 'time') return (a.bestTime || 0) > (b.bestTime || 0);
     if (a.mode === 'reps') return (a.bestReps || 0) > (b.bestReps || 0);
     const da = addedLoad(a), db = addedLoad(b);
-    return da > db || (da === db && (a.reps || 0) > (b.reps || 0));
+    if (da !== db) return da > db;
+    if (typeof a.secs === 'number') return typeof b.secs === 'number' && a.secs > b.secs;
+    return (a.reps || 0) > (b.reps || 0);
   }
 
   // One logged set as a record, by the same rules checkAndUpdatePR uses when
   // the set is saved. null = this set can't be a record for this move.
   function recordOfSet(set, ex, mode) {
     if (!set || set.cardio) return null;
-    const x = readSet(set);
-    const reps = parseInt(set.reps) || 0;
-    if (reps <= 0) return null;
+    // Stored lb whatever the units setting (v0.48; readSet gave a record kg
+    // numbers when rebuilt on kg).
+    const x = readSetLb(set);
+    const timed = typeof set.secs === 'number';
+    const reps = timed ? 0 : parseInt(set.reps) || 0;
+    if (timed ? set.secs <= 0 : reps <= 0) return null;
     const date = set.timestamp ? new Date(set.timestamp).toISOString() : new Date().toISOString();
     if (mode === 'time') return x.form === 'time' ? { name: ex.name, mode: 'time', bestTime: x.secs, isTime: true, date: date, prVersion: 2 } : null;
     if (mode === 'reps') return x.form === 'bw' ? { name: ex.name, mode: 'reps', bestReps: reps, date: date, prVersion: 3 } : null;
@@ -2941,7 +3478,8 @@ Store.saveActiveWorkout({
       entered = x.load;
     }
     const rec = { name: ex.name, mode: 'weight', weight: weight, entered: entered, weightMode: weightMode,
-                  reps: reps, e1rm: e1rmOf(weight, reps), date: date, prVersion: 3 };
+                  reps: reps, e1rm: timed ? null : e1rmOf(weight, reps), date: date, prVersion: 3 };
+    if (timed) rec.secs = set.secs;
     if (x.form === 'pair') rec.perHand = true;
     return rec;
   }
@@ -2972,7 +3510,10 @@ Store.saveActiveWorkout({
     if (changed) Store.savePRs(prs);
   }
 
-  function checkAndUpdatePR(exerciseId, exerciseName, weight, reps, entered, ex) {
+  // secs: a timed carry set (v0.48). Heavier wins; at the same load, longer
+  // wins, but only against another timed set (an old rep-logged record holds).
+  function checkAndUpdatePR(exerciseId, exerciseName, weight, reps, entered, ex, secs) {
+    const timed = typeof secs === 'number';
     const prs = Store.getPRs();
     const mode = prModeOf(ex);
     const now = new Date().toISOString();
@@ -2997,7 +3538,7 @@ Store.saveActiveWorkout({
     const was_ = isFirst ? 0 : addedLoad(prev);
     const beaten = !isFirst && (
       now_ > was_ ||
-      (now_ === was_ && reps > prev.reps)
+      (now_ === was_ && (timed ? typeof prev.secs === 'number' && secs > prev.secs : reps > prev.reps))
     );
 
     if (isFirst || beaten) {
@@ -3007,8 +3548,9 @@ Store.saveActiveWorkout({
         entered: (entered === null || entered === undefined) ? weight : entered,
         weightMode: ex ? ex.weightMode : 'free',
         reps: reps,
-        e1rm: e1rmOf(weight, reps),
+        e1rm: timed ? null : e1rmOf(weight, reps),
         date: now, prVersion: 3,
+        ...(timed ? { secs: secs } : {}),
         ...(isPaired(ex) ? { perHand: true } : {})
       };
       Store.savePRs(prs);
@@ -3022,7 +3564,9 @@ Store.saveActiveWorkout({
   function prSetDisplay(pr) {
     if (!pr) return '';
     if (pr.mode === 'reps') return `BW \u00d7 ${pr.bestReps}`;
-    const shown = (pr.entered !== undefined && pr.entered !== null) ? pr.entered : pr.weight;
+    const raw = (pr.entered !== undefined && pr.entered !== null) ? pr.entered : pr.weight;
+    const shown = isKg() && typeof raw === 'number' ? fmtLoad(shownW(raw)) : raw;
+    if (typeof pr.secs === 'number') return `${pr.perHand ? '2\u00d7' : ''}${shown} \u00b7 ${pr.secs}s`;
     if (pr.weightMode === 'bw-plus') return `BW+${shown} \u00d7 ${pr.reps}`;
     if (pr.weightMode === 'bw-minus') return `BW-${shown} \u00d7 ${pr.reps}`;
     if (pr.perHand) return pairDisplay(shown, pr.reps);
@@ -3071,18 +3615,34 @@ Store.saveActiveWorkout({
     // number typed), so a BW-60 set at 185 used to read "125 lb". Read the
     // heaviest set as it was logged instead (v0.29.1).
     const top = exLog.sets.find(set => set.weight === maxWeight);
-    const x = top ? readSet(top) : null;
-    const add = x && x.form === 'signed' ? x.add : null;
+    const x = top ? readSetLb(top) : null;
+    const add = x && x.form === 'signed' ? x.add : null;   // lb, like weight
     return {
       weight: maxWeight,
       add: add,
       // Plain bodyweight sets store bodyweight as weight; they read "BW", not "185 lb".
-      label: add !== null ? (add < 0 ? 'BW-' + fmtLoad(-add) : 'BW+' + fmtLoad(add)) : (x && x.form === 'bw' ? 'BW' : null),
+      label: add !== null ? (add < 0 ? 'BW-' + fmtLoad(shownW(-add)) : 'BW+' + fmtLoad(shownW(add))) : (x && x.form === 'bw' ? 'BW' : null),
       detail: `${exLog.sets.length}×${lastSet.repsDisplay || lastSet.reps}`
     };
   }
 
   // ===== TIME-BASED EXERCISE HELPERS =====
+  // A carry's seconds box (v0.48): what's typed, the set being edited, this
+  // session's last walk, last session's, else 45 (the middle of 30-60s).
+  // Old rep-logged carries have no seconds, so they never seed it.
+  const CARRY_DEFAULT_SECS = 45;
+  function prevSecs(exerciseId, dayId) {
+    const exLog = lastExLog(exerciseId, dayId);
+    const timed = exLog ? exLog.sets.filter(x => typeof x.secs === 'number') : [];
+    return timed.length ? timed[timed.length - 1].secs : null;
+  }
+  function carrySeconds(ex, log, editingSet, draft, prev) {
+    if (draft && draft.secs !== null) return draft.secs;
+    if (editingSet) return typeof editingSet.secs === 'number' ? editingSet.secs : CARRY_DEFAULT_SECS;
+    const here = log.sets.filter(x => typeof x.secs === 'number');
+    if (here.length) return here[here.length - 1].secs;
+    return prev !== null ? prev : CARRY_DEFAULT_SECS;
+  }
   function getTimePreviousData(exerciseId, dayId) {
     const exLog = lastExLog(exerciseId, dayId);
     if (!exLog) return null;
@@ -3127,6 +3687,29 @@ Store.saveActiveWorkout({
   // One logged set, read the way it was shown when it was logged. On sets from
   // before v0.15 the display text is the only record of the mode.
   function readSet(set) {
+    const r = readSetLb(set);
+    if (!isKg() || r.form === 'time') return r;
+    // kg (v0.45): the same set, every load converted and the text rebuilt.
+    // The reps part of the text is kept exactly as it was logged.
+    let i = r.label.indexOf(' × ', r.form === 'pair' ? 2 : 0);
+    if (i < 0) i = r.label.indexOf(' \u00b7 ');   // a timed carry: "50 · 45s"
+    const tail = i >= 0 ? r.label.slice(i) : '';
+    const out = Object.assign({}, r, { w: shownW(r.w) });
+    if (r.form === 'signed') {
+      out.add = shownW(r.add);
+      out.label = `BW${out.add < 0 ? '-' : '+'}${fmtLoad(Math.abs(out.add))}${tail}`;
+    } else if (r.form === 'pair') {
+      out.load = shownW(r.load);
+      out.label = `2×${fmtLoad(out.load)}${tail}`;
+    } else if (r.form === 'free') {
+      out.load = shownW(r.load);
+      out.label = `${fmtLoad(out.load)}${tail}`;
+    }
+    return out;
+  }
+
+  // As stored: lb.
+  function readSetLb(set) {
     const d = String(set.display || '');
     const reps = parseInt(set.reps) || 0;
     const w = Number(set.weight) || 0;
@@ -3211,7 +3794,7 @@ Store.saveActiveWorkout({
       sessions.push(Object.assign(s, {
         top: top, isPR: isPR, vol: Math.round(histVolume(kind, s.sets)),
         tone: HIST_TONE[toneClass(day || { type: 'power' })],
-        code: codeFor(s.dayId), dayName: day ? day.name : s.dayId
+        dayName: day ? day.name : s.dayId
       }));
     });
     const paired = !!(ex && ex.pair) || sessions.some(s => s.sets.some(x => x.form === 'pair'));
@@ -3261,14 +3844,14 @@ Store.saveActiveWorkout({
       let long;
       if (h.kind === 'added') {
         const s0 = a.top.score, s1 = b.top.score;
-        if (s0 < 0 && s1 <= 0) long = `${amt} lb ${diff > 0 ? 'less' : 'more'} assist`;
-        else if (s0 >= 0 && s1 >= 0) long = `${amt} lb ${diff > 0 ? 'more' : 'less'} added`;
-        else long = `${amt} lb, ${diff > 0 ? 'past' : 'back under'} bodyweight`;
+        if (s0 < 0 && s1 <= 0) long = `${amt} ${wUnit()} ${diff > 0 ? 'less' : 'more'} assist`;
+        else if (s0 >= 0 && s1 >= 0) long = `${amt} ${wUnit()} ${diff > 0 ? 'more' : 'less'} added`;
+        else long = `${amt} ${wUnit()}, ${diff > 0 ? 'past' : 'back under'} bodyweight`;
         long = `${up} ${long}${since}`;
       } else {
-        long = `${up} ${diff > 0 ? '+' : '−'}${amt} lb top set${h.paired ? ' per hand' : ''}${since}`;
+        long = `${up} ${diff > 0 ? '+' : '−'}${amt} ${wUnit()} top set${h.paired ? ' per hand' : ''}${since}`;
       }
-      return out(diff > 0 ? 'up' : 'down', long, `${up} ${amt} lb`);
+      return out(diff > 0 ? 'up' : 'down', long, `${up} ${amt} ${wUnit()}`);
     }
     if (!dr) return out('flat', 'Level' + since, '→ level');
     const ru = dr > 0 ? '↑' : '↓';
@@ -3437,7 +4020,7 @@ Store.saveActiveWorkout({
     const rows = vis.slice().reverse().map(s => `
       <button class="hist-row${s === sel ? ' active' : ''}" aria-pressed="${s === sel}" onclick="FORGE.histPick(${s.t})">
         <span class="hist-row-date">${histDate(s.t)}</span>
-        <span class="hist-row-code" style="color:${s.tone}">${s.code}</span>
+        <span class="hist-row-code" style="color:${s.tone}">${s.dayName}</span>
         <span class="hist-row-top">${histTopLabel(h.kind, s)}</span>
         <span class="hist-row-vol">${histVolLabel(h.kind, s.vol)}</span>
       </button>`).join('');
@@ -3700,7 +4283,26 @@ Store.saveActiveWorkout({
     const input = document.getElementById('weight-input');
     if (!input) return;
     const current = parseFloat(input.value) || 0;
-    input.value = Math.max(0, current + amount);
+    const ex = activeExercises()[state.currentExerciseIndex];
+    if (isBwMove(ex) && state.bw) {
+      // One scale through zero: + steps toward added weight, − toward
+      // assistance. A typed number with no sign yet only changes size.
+      const b = state.bw;
+      const step = Math.sign(amount) * wStep();
+      if (b.pending) {
+        const n = Math.max(0, Math.round((current + step) * 100) / 100);
+        input.value = n;
+        if (n === 0) b.pending = false;
+      } else {
+        const v = Math.round(((b.sign || 0) * current + step) * 100) / 100;
+        b.sign = Math.sign(v);
+        input.value = Math.abs(v);
+      }
+      bwRefresh();
+      return;
+    }
+    // amount carries the direction; the step is 5 lb or 2.5 kg (v0.45).
+    input.value = Math.max(0, Math.round((current + Math.sign(amount) * wStep()) * 100) / 100);
     updatePairTotal();
   }
 
@@ -3762,17 +4364,6 @@ Store.saveActiveWorkout({
       state.stopwatchElapsed = Math.round((Date.now() - state.stopwatchStart) / 1000);
     }
     state.stopwatchRunning = false;
-  }
-
-  function setBWMode(mode) {
-    const day = activeDay();
-    const ex = activeExercises()[state.currentExerciseIndex];
-    ex.weightMode = mode;
-    const s = Store.getSettings();
-    s.bwModes = Object.assign({}, s.bwModes, { [ex.id]: mode });
-    Store.saveSettings(s);
-    applyBwModes();
-    renderExercise(document.getElementById('main-content'));
   }
 
   function getDefaultReps(repsStr) {
@@ -4005,7 +4596,7 @@ Store.saveActiveWorkout({
   function prInfo(ex, prev) {
     const cur = Store.getPRs()[ex.id] || {};
     prev = prev || {};
-    const unit = state.weightUnit === 'kg' ? 'kg' : 'lb';
+    const unit = wUnit();
     if (cur.mode === 'time') {
       return { num: cur.bestTime + 's',
         delta: '<b>+' + (cur.bestTime - (prev.bestTime || 0)) + 's</b> over ' + (prev.bestTime || 0) + 's' };
@@ -4015,7 +4606,7 @@ Store.saveActiveWorkout({
       return { num: prSetDisplay(cur),
         delta: '<b>+' + d + ' rep' + (d === 1 ? '' : 's') + '</b> over BW × ' + (prev.bestReps || 0) };
     }
-    const dW = Math.round((addedLoad(cur) - addedLoad(prev)) * 10) / 10;
+    const dW = isKg() ? shownW(addedLoad(cur) - addedLoad(prev)) : Math.round((addedLoad(cur) - addedLoad(prev)) * 10) / 10;
     const dR = cur.reps - (prev.reps || 0);
     const gain = dW > 0 ? '+' + dW + ' ' + unit : '+' + dR + ' rep' + (dR === 1 ? '' : 's');
     return { num: prSetDisplay(cur),
@@ -4091,7 +4682,14 @@ Store.saveActiveWorkout({
   // ===== PLATE CALCULATOR =====
   // Slide-up panel. Tap a plate weight to load one on EACH side (symmetric),
   // tap a plate on the bar graphic to pull that pair back off.
-  const PLATE_SIZES = [45, 35, 25, 15, 10, 5];
+  // v0.45: a kg set too. kg gyms carry 2.5s and often 1.25s; lb keeps its
+  // set with no 2.5s, as before. css draws plates by size class, so kg plates
+  // borrow the lb class of the same rank.
+  const PLATE_SETS = {
+    lb: { sizes: [45, 35, 25, 15, 10, 5], bars: [45, 35, 10], bar: 45, cls: { 45: 'p45', 35: 'p35', 25: 'p25', 15: 'p15', 10: 'p10', 5: 'p5' } },
+    kg: { sizes: [25, 20, 15, 10, 5, 2.5, 1.25], bars: [20, 15, 10], bar: 20, cls: { 25: 'p45', 20: 'p35', 15: 'p25', 10: 'p15', 5: 'p10', 2.5: 'p5', 1.25: 'p5' } }
+  };
+  function plateSet() { return PLATE_SETS[wUnit()]; }
 
   // Opens loaded to the number in the weight box (v0.36), which is last time's
   // weight on the first set. Plates go heaviest first. With no 2.5s, a weight
@@ -4099,6 +4697,13 @@ Store.saveActiveWorkout({
   function openPlateCalc() {
     const input = document.getElementById('weight-input');
     const target = input ? parseFloat(input.value) : NaN;
+    const ps = plateSet();
+    // A bar from the other unit (the units were switched) starts over.
+    if (state.plateCalc.bar !== 0 && ps.bars.indexOf(state.plateCalc.bar) === -1) {
+      state.plateCalc.bar = ps.bar;
+      state.plateCalc.plates = [];
+    }
+    if (state.plateCalc.plates.some(p => ps.sizes.indexOf(p) === -1)) state.plateCalc.plates = [];
     state.plateCalc.target = target > 0 ? target : null;
     if (state.plateCalc.target) solvePlates();
     renderPlateCalc();
@@ -4109,7 +4714,7 @@ Store.saveActiveWorkout({
     const pc = state.plateCalc;
     let left = (pc.target - pc.bar) / 2;
     const plates = [];
-    for (const p of PLATE_SIZES) {
+    for (const p of plateSet().sizes) {
       while (left >= p - 1e-9) { plates.push(p); left -= p; }
     }
     pc.plates = plates;
@@ -4120,7 +4725,8 @@ Store.saveActiveWorkout({
     if (!pc.target || Math.abs(total - pc.target) < 1e-9) return '';
     const t = fmtLoad(pc.target);
     if (pc.target < pc.bar) return `${t} ${unit} is lighter than the bar`;
-    const step = PLATE_SIZES[PLATE_SIZES.length - 1] * 2;
+    const sizes = plateSet().sizes;
+    const step = sizes[sizes.length - 1] * 2;
     return `No exact match for ${t} ${unit}. Closest: ${fmtLoad(total)} or ${fmtLoad(total + step)}`;
   }
 
@@ -4130,8 +4736,8 @@ Store.saveActiveWorkout({
 
   function renderPlateCalc() {
     const pc = state.plateCalc;
-    const perSide = pc.plates.reduce((s, p) => s + p, 0);
-    const total = pc.bar + perSide * 2;
+    const perSide = Math.round(pc.plates.reduce((s, p) => s + p, 0) * 100) / 100;
+    const total = Math.round((pc.bar + perSide * 2) * 100) / 100;
     const day = activeDay();
     const typeClass = toneClass(day);
     const miss = plateMissNote(pc, total, state.weightUnit);
@@ -4145,18 +4751,16 @@ Store.saveActiveWorkout({
       <div class="plate-per-side">${perSide} ${state.weightUnit} per side · ${pc.bar} ${state.weightUnit} bar</div>
       <div class="plate-viz">
         <div class="plate-viz-bar"></div>
-        ${pc.plates.map((p, i) => `<div class="plate-viz-plate p${p}" onclick="FORGE.plateRemoveAt(${i})">${p}</div>`).join('')}
+        ${pc.plates.map((p, i) => `<div class="plate-viz-plate ${plateSet().cls[p] || 'p5'}" onclick="FORGE.plateRemoveAt(${i})">${p}</div>`).join('')}
         <div class="plate-viz-sleeve"></div>
       </div>
       ${miss ? `<div class="plate-hint plate-miss">${miss}</div>` : `<div class="plate-hint">${pc.plates.length > 0 ? 'Tap a plate to remove it from both sides' : 'Tap a weight below to load the bar'}</div>`}
-      <div class="plate-btn-row">
-        ${PLATE_SIZES.map(p => `<button class="plate-btn ${typeClass}" onclick="FORGE.plateAdd(${p})">${p}</button>`).join('')}
+      <div class="plate-btn-row${plateSet().sizes.length > 6 ? ' kg7' : ''}">
+        ${plateSet().sizes.map(p => `<button class="plate-btn ${typeClass}" onclick="FORGE.plateAdd(${p})">${p}</button>`).join('')}
       </div>
       <div class="plate-bar-row">
         <span class="plate-bar-label">Bar</span>
-        <button class="bw-btn ${pc.bar === 45 ? 'active' : ''} ${typeClass}" onclick="FORGE.plateBar(45)">45 lb</button>
-        <button class="bw-btn ${pc.bar === 35 ? 'active' : ''} ${typeClass}" onclick="FORGE.plateBar(35)">35 lb</button>
-        <button class="bw-btn ${pc.bar === 10 ? 'active' : ''} ${typeClass}" onclick="FORGE.plateBar(10)">10 lb</button>
+        ${plateSet().bars.map(b => `<button class="bw-btn ${pc.bar === b ? 'active' : ''} ${typeClass}" onclick="FORGE.plateBar(${b})">${b} ${wUnit()}</button>`).join('')}
         <button class="bw-btn ${pc.bar === 0 ? 'active' : ''} ${typeClass}" onclick="FORGE.plateBar(0)">No bar</button>
         <button class="bw-btn" style="color:var(--red);" onclick="FORGE.plateClear()">Clear</button>
       </div>
@@ -4252,7 +4856,7 @@ Store.saveActiveWorkout({
     const slot = document.getElementById('info-figure');
     const Figs = window.ForgeFigures;
     if (Figs) Figs.stopAll();
-    const fig = Figs && Figs.has(ex.id) ? Figs.mount(slot, ex.id, { code: codeFor(day.id), name: ex.name }) : null;
+    const fig = Figs && Figs.has(ex.id) ? Figs.mount(slot, ex.id, { name: ex.name }) : null;
     if (!fig && slot) slot.remove();   // no figure: the tip stands alone
 
     showPanel('info-panel');
@@ -4281,7 +4885,7 @@ Store.saveActiveWorkout({
     if (Figs) Figs.stopAll();
     figs.forEach((f, k) => {
       const slot = document.getElementById('info-figure-' + k);
-      const fig = Figs && Figs.has(f) ? Figs.mount(slot, f, { code: codeFor(day.id), name: m.name }) : null;
+      const fig = Figs && Figs.has(f) ? Figs.mount(slot, f, { name: m.name }) : null;
       if (!fig && slot) slot.remove();
     });
 
@@ -4338,7 +4942,7 @@ Store.saveActiveWorkout({
       const totalReps = log.exercises.reduce((s, e) =>
         s + e.sets.reduce((r, set) => r + (set.reps || 0), 0), 0);
       const durStr = log.durationMin > 0 ? ` · ${log.durationMin} min` : '';
-      const chip = `<span class="cal-code ${toneOf(dayInfo || { type: 'power' })}">${codeFor(log.dayId)}${SIZE_SUFFIX[log.size] || SIZE_SUFFIX.normal}</span>`;
+      const chip = `<span class="day-mark ${toneOf(dayInfo || { type: 'power' })}"><i class="ti ti-check"></i></span>`;
 
       let detail = '';
       log.exercises.forEach(ex => {
@@ -4353,7 +4957,7 @@ Store.saveActiveWorkout({
               ${ex.sets.map((set, si) => `
                 <div class="detail-set">
                   <span class="detail-set-num">S${si + 1}</span>
-                  <span class="detail-set-data">${set.display}</span>
+                  <span class="detail-set-data">${showSet(set, exDef(ex.id))}</span>
                 </div>
               `).join('')}
             </div>
@@ -4482,13 +5086,15 @@ Store.saveActiveWorkout({
         </div>` : ''}
         <div class="warmup-card settings-field">
           <label for="settings-bw">Body weight (${state.weightUnit})</label>
-          <input type="number" class="weight-input" id="settings-bw" value="${settings.bodyWeight}" inputmode="numeric">
+          <input type="number" class="weight-input" id="settings-bw" value="${shownW(settings.bodyWeight)}" inputmode="decimal">
         </div>
+        ${renderProgramCard(settings)}
+        ${renderUnitsCard()}
         <div class="warmup-card settings-field">
           <span class="settings-k">Next up</span>
           <div class="settings-next">${nextDay().name}</div>
           <div class="settings-help">
-            Worked out from your log. To correct it, tap the day on the calendar and fix what you actually did.
+            Worked out from your log. To do a different day today, use Swap on Home.
           </div>
         </div>
         <div class="warmup-card settings-field">
@@ -4568,7 +5174,8 @@ Store.saveActiveWorkout({
   }
 
   function saveSettings() {
-    const bw = parseFloat(document.getElementById('settings-bw').value) || 180;
+    const typed = parseFloat(document.getElementById('settings-bw').value);
+    const bw = typed ? storedW(typed) : 180;
     state.bodyWeight = bw;
 
     // Merge into the saved settings. The old version wrote only these two
@@ -4711,14 +5318,22 @@ Store.saveActiveWorkout({
         if (data.prs) Store.savePRs(data.prs);
         if (data.completedDays) Store.set('completedDays', data.completedDays);
         if (data.settings) {
+          // A backup from before v0.43 has no program or figure: keep this phone's.
+          const mine = Store.getSettings();
+          if (!data.settings.program && mine.program) data.settings.program = mine.program;
+          if (!data.settings.figure && mine.figure) data.settings.figure = mine.figure;
           Store.saveSettings(data.settings);
           state.bodyWeight = data.settings.bodyWeight || 180;
           state.weightUnit = data.settings.weightUnit || 'lbs';
+          state.distUnit = data.settings.distUnit === 'km' ? 'km' : 'mi';
           state.sheetsUrl = Sandbox.on ? '' : (FORGE_DATA.sheetsWebhookUrl || '');
         }
 
         migrateSizeShift();   // a backup from before v0.33 carries the old size names
         state.workoutSize = Store.getSettings().workoutSize || 'normal';
+        stampLegacyProgram();
+        applyProgram(Store.getSettings().program);
+        state.pickedDayId = null;
         migrateCompletedDays(); // imported backups may contain old poisoned entries
         applyBwModes();
         migratePRs();
@@ -4759,7 +5374,7 @@ Store.saveActiveWorkout({
       return;
     }
 
-    const names = todayEntries.map(c => labelFor(c)).join(', ');
+    const names = todayEntries.map(entryName).join(', ');
     if (confirm(`Clear everything logged today (${names})? Cycle position recalculates on its own.`)) {
       const logs = Store.getLogs();
       const touched = activeIds();
@@ -4791,9 +5406,12 @@ Store.saveActiveWorkout({
         Store.clearAll();   // in the sandbox, this wipes only the copy
         Store.set('seenRelease', RELEASE.id);   // a fresh start has nothing "new" to read
         state.bodyWeight = 180;
+        applyProgram(null);
+        state.pickedDayId = null;
         refreshCycle();
         resetWorkoutState();
         renderTab('home');
+        showQuiz();   // a cleared phone is a fresh phone (v0.43)
       }
     }
   }
@@ -4805,15 +5423,12 @@ Store.saveActiveWorkout({
     pickStartSize,
     confirmStart,
     dismissPanel,
-    logRestToday,
     openDaySheet,
     openKeySheet,
     setWorkoutSize,
     openPickerSheet,
     pickDay,
     toggleCountsAs,
-    markDay,
-    clearDayEntry,
     calendarPrev,
     calendarNext,
     goToWarmup,
@@ -4846,7 +5461,8 @@ Store.saveActiveWorkout({
     adjReps,
     adjSeconds,
     toggleStopwatch,
-    setBWMode,
+    bwTyped,
+    bwPickSign,
     saveSettings,
     setRestVolume,
     testRestAlert,
@@ -4870,7 +5486,8 @@ Store.saveActiveWorkout({
     plateClear,
     plateApply,
     updatePairTotal,
-    exitSandbox
+    exitSandbox,
+    quizAnswer, quizBack, quizFinish, quizSkip, quizPickOwn, quizPick, openProgramSheet, pickProgram, pickProgramGoal, retakeQuiz, setFigure, setUnits
   };
 
   // ===== BOOT =====
