@@ -1,7 +1,7 @@
 // FORGE service worker
 // Bump CACHE_VERSION on every deploy. The activate handler deletes every
 // cache that doesn't match, which is what forces a clean slate.
-const CACHE_VERSION = 'v52';
+const CACHE_VERSION = 'v62';
 const CACHE_NAME = 'forge-' + CACHE_VERSION;
 
 const ASSETS = [
@@ -23,6 +23,7 @@ const ASSETS = [
   './js/config.js',
   './js/data.js',
   './js/programs.js',
+  './js/coach-text.js',
   './js/figures.js',
   './js/moves.js',
   './js/app.js',

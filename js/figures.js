@@ -162,13 +162,15 @@ const TONES = {
   shorts: [["0", "#3A3F46"], [".18", "#5A5F67"], [".45", "#31353B"], [".78", "#1A1C20"], ["1", "#2A2D32"]],
   "shorts-far": [["0", "#2A2D32"], [".2", "#34383E"], [".5", "#25282D"], [".8", "#151619"], ["1", "#1F2125"]],
 };
+// v0.56: each stop carries a class so light mode can recolour it in figures.css
+const STOP_CLASS = { body: "tb", far: "tf", shorts: "ts", "shorts-far": "tsf" };
 function painter(mus, ghost) {
   const defs = [], out = [];
   let gi = 0;
   const gradAt = (tone, p1, p2) => {
     const id = `${mus.__id}g${gi++}`;
     defs.push({ tag: "linearGradient", a: { id, gradientUnits: "userSpaceOnUse", x1: r1(p1[0]), y1: r1(p1[1]), x2: r1(p2[0]), y2: r1(p2[1]) },
-      kids: TONES[tone].map(([o, c]) => ({ tag: "stop", a: { offset: o, "stop-color": c } })) });
+      kids: TONES[tone].map(([o, c], i) => ({ tag: "stop", a: { offset: o, "stop-color": c, class: STOP_CLASS[tone] + i } })) });
     return `fill:url(#${id})`;
   };
   // gradient across the A-B axis; fades to flat when the axis lines up with the light, so it never flips
@@ -879,7 +881,7 @@ function calibrate3(cam, build, samples) {
   for (const t in sum) cam.avg[t] = sum[t] / n[t];
 }
 
-const LIB = { B, D2R, EASE, FACE, FIST, FSCALE, HAIR, HAIR_F, HEAD, HEAD2, HEAD_CLEAN, HEAD_F, HEM, LIGHT, MUS_SIDE, NECK, P, PROF, SEX, SHOE, SHORTS_F, SHORTS_FRONT_POLY, SHORTS_SIDE, SHORTS_SIDE_POLY, SOLE, SSP, SVGNS, TAIL_F, TAIL_HI, TONES, TOP_F, TORSO_3D, TORSO_FRONT, TORSO_FRONT_R, TORSO_SIDE, TORSO_SIDE_DENSE, TORSO_SIDE_F, TS, TSD_F, WAIST, a3, add, add2, angOf, angle3, bendSin, blob, calibrate3, camera3, capsule, capsuleCut, circle, clamp, clipHalf, cross, cueLine, d3, dir, dot, draw3D, drawFront, drawSide, dumbbellAlong, dumbbellSide, el, faceEls, farmFs, fistLines, fistPiece, flankOf, floorEls, floorShadow, footFrame, frameOf, headShape, hexEnd, hull2, ik3, jointAngle, l3, legIK, len, lerp, lerpObj, limbPath, limbSet, line, m3, make, mix3, mul, n3, nrm, paint, painter, poly, protractor, pth, r1, rectAlong, rectPath, rot, roundRect, s3, sampleCR, shoeEls, soleY, solve3, solveFront, solveSide, spindle, sub, tailEls, thighFs, tilt3, torsoLines, uarmFs, update, x3 };
+const LIB = { B, D2R, EASE, FACE, FIST, FSCALE, HAIR, HAIR_F, HEAD, HEAD2, HEAD_CLEAN, HEAD_F, HEM, LIGHT, MUS_SIDE, NECK, P, PROF, SEX, SHOE, SHORTS_F, SHORTS_FRONT_POLY, SHORTS_SIDE, SHORTS_SIDE_POLY, SOLE, SSP, STOP_CLASS, SVGNS, TAIL_F, TAIL_HI, TONES, TOP_F, TORSO_3D, TORSO_FRONT, TORSO_FRONT_R, TORSO_SIDE, TORSO_SIDE_DENSE, TORSO_SIDE_F, TS, TSD_F, WAIST, a3, add, add2, angOf, angle3, bendSin, blob, calibrate3, camera3, capsule, capsuleCut, circle, clamp, clipHalf, cross, cueLine, d3, dir, dot, draw3D, drawFront, drawSide, dumbbellAlong, dumbbellSide, el, faceEls, farmFs, fistLines, fistPiece, flankOf, floorEls, floorShadow, footFrame, frameOf, headShape, hexEnd, hull2, ik3, jointAngle, l3, legIK, len, lerp, lerpObj, limbPath, limbSet, line, m3, make, mix3, mul, n3, nrm, paint, painter, poly, protractor, pth, r1, rectAlong, rectPath, rot, roundRect, s3, sampleCR, shoeEls, soleY, solve3, solveFront, solveSide, spindle, sub, tailEls, thighFs, tilt3, torsoLines, uarmFs, update, x3 };
 /* =========================================================
    Runtime: registry, mount, one shared animation loop.
    The app and the review gallery both go through mount(), so
