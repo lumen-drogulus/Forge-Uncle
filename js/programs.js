@@ -246,9 +246,9 @@ const PROGRAMS = {
       },
       "push-b": {
         name: "Volume Push", code: "P2", goal: "hypertrophy",
-        // v0.53: extended was 102 with the two curls; with them on Volume Pull
-        // this day has no tier 3 moves, so Extended is the Normal list.
-        minutes: { light: 58, normal: 84, extended: 84 },
+        // v0.53 moved the two tier 3 curls to Volume Pull, which left Extended
+        // the same as Normal. v0.57.2 (Jonny, Dec 20): two push moves in their place.
+        minutes: { light: 58, normal: 84, extended: 102 },
         warmup: {
           name: "Dynamic Warm-Up",
           duration: "5 minutes",
@@ -269,7 +269,10 @@ const PROGRAMS = {
           // v0.53: Behind-the-Body Cable Curl and EZ-Bar Reverse Curl moved to Volume Pull.
           { move: "back-extension", tier: 1, role: "core" },
           { move: "crunch-machine", tier: 2, role: "core", reps: "15-20", rpe: "8-9" },
-          { move: "cable-lateral-raise", tier: 1, role: "accessory", reps: "12-15 ea" }
+          { move: "cable-lateral-raise", tier: 1, role: "accessory", reps: "12-15 ea" },
+          // v0.57.2: Extended only.
+          { move: "machine-chest-press", tier: 3, role: "secondary", reps: "10-12" },
+          { move: "diamond-pushup", tier: 3, role: "accessory", reps: "8-15" }
         ]
       },
       "pull-b": {

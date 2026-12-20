@@ -1439,6 +1439,14 @@ Store.saveActiveWorkout({
   // jumping a version. Add a new entry at the top for every release that has
   // notes; a release without notes adds nothing and shows nothing.
   const RELEASES = [
+    { id: 'v0.57.2', items: [
+      ['Volume Push, Extended', 'Extended now adds Machine Chest Press and Diamond Push-Ups. Before, it showed the same moves as Normal.'],
+      ['Incline and decline push-ups', 'Every push-up has Standard, Incline and Decline when you log a set. Incline (hands up on a bench or box) is easier, Decline (feet up on a bench) is harder. Each set is saved and shown with its angle, and only standard sets count toward records.'],
+      ['Push-up tips', 'Every push-up\u2019s Tips now say how to make it easier or harder. The Pike Push-Ups tip had it backwards: feet up makes them harder, hands up makes them easier.'],
+    ] },
+    { id: 'v0.57.1', items: [
+      ['Cancel puts it back', 'Tapping Cancel on the Save settings pop-up now also puts your body weight and age back to what was saved, so nothing you typed is left showing.'],
+    ] },
     { id: 'v0.57', items: [
       ['Finish banner', 'Every finished workout opens with a banner: FORGED stamps in with the one number worth knowing, like the weight you moved or how many lifts went up.'],
       ['PR days', 'Set a record and the banner plays the hammer strike, with sound, and names each record and what it beat.'],
@@ -1596,7 +1604,7 @@ Store.saveActiveWorkout({
   ];
   const RELEASE = RELEASES[0];
   // Shown at the bottom of Settings (v0.51). Bump with CACHE_VERSION in sw.js.
-  const APP_VERSION = 'v0.57';
+  const APP_VERSION = 'v0.57.2';
   const RELEASE_SHOW_MAX = 5;
   // Shown only on a copy whose earlier dumbbell entries were totals and just got
   // halved. It sits under v0.28, the release that explains one-dumbbell entry.
@@ -2559,7 +2567,7 @@ Store.saveActiveWorkout({
       if (distOf(ex).f === 1) return set.display;
       return cardioDisplay(ex, set.cardio, true);
     }
-    return isKg() ? readSet(set).label : set.display;
+    return isKg() || angleOf(set) ? readSet(set).label : set.display;
   }
 
   function pairDisplay(entered, reps) {
@@ -2773,6 +2781,18 @@ Store.saveActiveWorkout({
       if (!(parseFloat(lastShown) > 0)) { state.bw.sign = 0; state.bw.pending = false; }
       bwT = bwTexts(state.bw, lastShown);
     }
+    // v0.57.2: the Incline switch opens on the set being edited, else this
+    // session's last set, else how last time went (an incline-only session).
+    let ang = '';
+    if (inclineOk(ex)) {
+      const key = inclineKey(ex, log);
+      if (!state.angle || state.angle.at !== key) {
+        state.angle = { at: key, v: editingSet ? angleOf(editingSet)
+          : log.sets.length ? angleOf(log.sets[log.sets.length - 1])
+          : (prog && prog.angle) || (prevData && prevData.angle) || '' };
+      }
+      ang = state.angle.v;
+    }
     const loadLabel = isBWPlus ? `Added · ${unit}` : isBWMinus ? `Assist · ${unit}` : paired ? `Per hand · ${unit}` : `Load · ${unit}`;
 
     // Build rep options (or seconds for time-tracked exercises)
@@ -2877,6 +2897,7 @@ Store.saveActiveWorkout({
           <div class="stat-value">${prevData ? (prevData.label || (paired ? '2\u00d7' + fmtLoad(shownW(prevData.weight)) : shownW(prevData.weight)) + ' ' + unit) : '—'}</div>
           <div class="stat-detail">${prevData ? prevData.detail : 'No data'}</div>
           ${prevData && prevData.drop ? `<div class="stat-detail stat-drop" id="last-drop">${prevData.drop}</div>` : ''}
+          ${prevData && prevData.inclineNote ? `<div class="stat-detail stat-drop" id="last-incline">${prevData.inclineNote}</div>` : ''}
         </div>
         <div class="stat-card">
           <div class="stat-label">Best set</div>
@@ -2924,6 +2945,11 @@ Store.saveActiveWorkout({
             <div class="bw-sign${bwT.need ? ' need' : ''}" id="bw-sign"${bwT.need ? '' : ' hidden'}>
               <button type="button" class="bw-sign-btn" data-s="1" onpointerdown="event.preventDefault(); FORGE.bwPickSign(1)" onclick="FORGE.bwPickSign(1)" aria-label="Added weight">+ Added</button>
               <button type="button" class="bw-sign-btn" data-s="-1" onpointerdown="event.preventDefault(); FORGE.bwPickSign(-1)" onclick="FORGE.bwPickSign(-1)" aria-label="Assistance">\u2212 Assist</button>
+            </div>` : ''}
+            ${inclineOk(ex) ? `
+            <div class="angle-row">
+              <div class="angle-pick" id="angle-pick" role="group" aria-label="Push-up angle">${angleButtons(ang)}</div>
+              <div class="angle-help" id="angle-help">${angleHelp(ang)}</div>
             </div>` : ''}
             ${isCarry ? timeRows : `
             <div class="reps-row">
@@ -3081,6 +3107,8 @@ Store.saveActiveWorkout({
     if (wantW !== null && log.sets.slice(0, -1).some(x => !warmUpLighter(ex, loadOf(x), wantW, added))) return;
     if (wantW === null && log.sets.length !== 1) return;
     const set = log.sets[log.sets.length - 1];
+    // v0.57.2: an incline or decline set is only weighed against a plan on the same angle.
+    if (angleOf(set) !== (prog.angle || '')) return;
     const got = parseInt(set.reps) || 0;
     if (!(got > 0) || !(wantReps > 0) || got >= wantReps) return;
     const gotW = loadOf(set);
@@ -3257,6 +3285,7 @@ Store.saveActiveWorkout({
     }
 
     const repsNum = secs !== null || reps === 'F' ? 0 : parseInt(reps) || 0;
+    const angle = angleNow(ex, log);
 
     log.sets.push({
       weight: weight,
@@ -3266,7 +3295,8 @@ Store.saveActiveWorkout({
       display: display,
       timestamp: Date.now(),
       ...(secs !== null ? { secs: secs } : {}),
-      ...(isPaired(ex) ? { perHand: true } : {})
+      ...(isPaired(ex) ? { perHand: true } : {}),
+      ...(angle ? { [angle]: true } : {})
     });
 
     state.currentSetIndex++;
@@ -3291,7 +3321,7 @@ Store.saveActiveWorkout({
         const isPR = checkAndUpdatePR(ex.id, ex.name, weight, 0, entered, ex, secs);
         if (isPR) { celebrated = true; showPRCelebration(ex, isPR); }
       }
-    } else if (repsNum > 0 && (weight > 0 || ex.weightMode === 'bw')) {
+    } else if (repsNum > 0 && (weight > 0 || ex.weightMode === 'bw') && !angle) {
       const isPR = checkAndUpdatePR(ex.id, ex.name, weight, repsNum, entered, ex);
       if (isPR) { celebrated = true; showPRCelebration(ex, isPR); }
     }
@@ -3356,6 +3386,7 @@ Store.saveActiveWorkout({
 
     const repsNum = secs !== null || reps === 'F' ? 0 : parseInt(reps) || 0;
 
+    const angle = angleNow(ex, log);
     log.sets[idx] = {
       weight: weight,
       entered: entered,
@@ -3364,7 +3395,8 @@ Store.saveActiveWorkout({
       display: display,
       timestamp: Date.now(),
       ...(secs !== null ? { secs: secs } : {}),
-      ...(isPaired(ex) ? { perHand: true } : {})
+      ...(isPaired(ex) ? { perHand: true } : {}),
+      ...(angle ? { [angle]: true } : {})
     };
 
     // The record is worked out again from every logged set (v0.34), so fixing
@@ -3865,6 +3897,7 @@ Store.saveActiveWorkout({
     state.activeWorkoutLog = null;
     state.workoutStartTime = null;
     state.recapEntry = null;
+    state.angle = null;
     stopTimer();
     stopStopwatch();
     persistWorkoutState();
@@ -4069,6 +4102,37 @@ Store.saveActiveWorkout({
   function isBwBase(ex) { return !!ex && /^bw/.test(ex.baseMode || ex.weightMode); }
   // A bodyweight move that logs reps against a load (not a timed hold).
   function isBwMove(ex) { return isBwBase(ex) && ex.trackMode !== 'time' && !ex.timed; }
+  // v0.57.2 (Jonny, Dec 20): push-ups can be logged Standard, Incline (hands
+  // up on a bench or box, easier) or Decline (feet up on a bench, harder). An
+  // incline or decline set is its own scale: it never sets a record, never
+  // counts toward the standard step-up or stall checks, and never sits on the
+  // history chart beside standard push-ups. It is saved, shown and labeled.
+  function inclineOk(ex) { return !!ex && !!(MOVES[ex.id] || {}).incline && isBwMove(ex); }
+  function angleOf(set) { return set && set.incline ? 'incline' : set && set.decline ? 'decline' : ''; }
+  const ANGLES = [['', 'Standard'], ['incline', 'Incline'], ['decline', 'Decline']];
+  function inclineKey(ex, log) { return ex.id + ':' + state.currentExerciseIndex + ':' + (log ? log.sets.length : 0) + ':' + state.editingSetIndex; }
+  // The angle picked for the set being logged now ('' = standard).
+  function angleNow(ex, log) { return inclineOk(ex) && state.angle && state.angle.at === inclineKey(ex, log) ? state.angle.v : ''; }
+  function angleHelp(v) {
+    return v === 'incline' ? 'Hands up on a bench or box: easier. Tracked on its own, not a record.'
+      : v === 'decline' ? 'Feet up on a bench: harder. Tracked on its own, not a record.'
+      : 'Incline is easier, Decline is harder.';
+  }
+  function angleButtons(v) {
+    return ANGLES.map(([k, l]) => `<button type="button" class="angle-btn${k === v ? ' on' : ''}" data-a="${k}" aria-pressed="${k === v}" onpointerdown="event.preventDefault()" onclick="FORGE.pickAngle('${k}')">${l}</button>`).join('');
+  }
+  function pickAngle(v) {
+    const ex = activeExercises()[state.currentExerciseIndex];
+    const log = state.activeWorkoutLog && state.activeWorkoutLog.exercises[state.currentExerciseIndex];
+    if (!inclineOk(ex) || !log) return;
+    v = v === 'incline' || v === 'decline' ? v : '';
+    state.angle = { at: inclineKey(ex, log), v: v };
+    // Repaint in place, so the reps box keeps what was typed.
+    const pick = document.getElementById('angle-pick');
+    if (pick) pick.innerHTML = angleButtons(v);
+    const help = document.getElementById('angle-help');
+    if (help) help.textContent = angleHelp(v);
+  }
   // What 0 saves as: plain BW on moves that start there, BW+0 on the ones
   // the program starts on BW+ (dips, pull-ups), as before.
   function bwZeroMode(ex) { return (ex.baseMode || ex.weightMode) === 'bw' ? 'bw' : 'bw-plus'; }
@@ -4168,6 +4232,7 @@ Store.saveActiveWorkout({
           const cur = prs[exLog.id];
           if (cur && cur.prVersion >= 3) return;
           (exLog.sets || []).forEach(set => {
+            if (angleOf(set)) return;
             const d = String(set.display || '');
             const m = /^BW([+-])(\d+(?:\.\d+)?)\s/.exec(d);
             const plain = /^BW \u00d7/.test(d);
@@ -4228,7 +4293,7 @@ Store.saveActiveWorkout({
   // One logged set as a record, by the same rules checkAndUpdatePR uses when
   // the set is saved. null = this set can't be a record for this move.
   function recordOfSet(set, ex, mode) {
-    if (!set || set.cardio) return null;
+    if (!set || set.cardio || angleOf(set)) return null;   // v0.57.2: incline and decline are never a record
     // Stored lb whatever the units setting (v0.48; readSet gave a record kg
     // numbers when rebuilt on kg).
     const x = readSetLb(set);
@@ -4533,8 +4598,10 @@ Store.saveActiveWorkout({
   //            logs from before v0.52, the best set's reps fall outside it
   //   inRange  for the 2-for-2 and stall checks: the logged target matches, or
   //            on old logs every set at the working weight fits the range
-  function readSession(exLog, range, load) {
-    const sets = ((exLog && exLog.sets) || []).filter(x => x && !x.cardio && (parseInt(x.reps) || 0) > 0 && isFinite(load(x)));
+  // angle: read only the incline or decline sets (v0.57.2). By default they
+  // are left out, so they never count toward a standard step up or a stall.
+  function readSession(exLog, range, load, angle) {
+    const sets = ((exLog && exLog.sets) || []).filter(x => x && !x.cardio && angleOf(x) === (angle || '') && (parseInt(x.reps) || 0) > 0 && isFinite(load(x)));
     if (!sets.length) return null;
     const w = workingLoad(sets, load);
     const work = sets.filter(x => Math.abs(load(x) - w) < 0.25).map(x => parseInt(x.reps) || 0);
@@ -4564,13 +4631,18 @@ Store.saveActiveWorkout({
     const added = isAddedMove(ex);
     const bwLoad = !added && (ex.weightMode === 'bw' || isBwMove(ex));
     const load = bwLoad ? () => 0 : added ? signedLoadOf : x => Number(enteredOf(x, ex)) || 0;
-    const s = readSession(exLog, range, load);
+    // v0.57.2: last time all incline (or all decline) is read on that scale.
+    const angle = !inclineOk(ex) || readSession(exLog, range, load) ? ''
+      : readSession(exLog, range, load, 'incline') ? 'incline' : readSession(exLog, range, load, 'decline') ? 'decline' : '';
+    const on = angle === 'incline' ? ' on an incline' : angle === 'decline' ? ' on a decline' : '';
+    const s = readSession(exLog, range, load, angle);
     if (!s) return null;
     const top = s.w;
     const clamp = r => Math.min(range.hi, Math.max(range.lo, r));
     const unit = wUnit();
     const shown = lb => Math.round(shownW(lb) * 10) / 10;
     const plan = { weight: null, signed: added ? top : null, reps: range.lo, note: '', up: null, deload: null, work: top };
+    if (angle) plan.angle = angle;
 
     if (s.changed) {
       // Epley, capped at 12 reps either side: past that it overstates badly (see E1RM_REP_LIMIT).
@@ -4591,9 +4663,9 @@ Store.saveActiveWorkout({
     plan.reps = repClimb ? Math.max(range.lo, s.work[0]) : clamp(s.work[0]);
     // The same weight keeps last time's exact stored number, so kg rounding can't drift it.
     if (!bwLoad && !added && top > 0) plan.weight = top;
-    plan.note = bwLoad ? `Last time ${s.work[0]} reps. Beat it`
-      : `Last time ${added ? coachW(ex, top) : fmtLoad(shown(top)) + ' ' + unit} \u00d7 ${s.work[0]}. Beat it`;
-    if (bwLoad || (!added && !(top > 0))) return plan;
+    plan.note = bwLoad ? `Last time ${s.work[0]} reps${on}. Beat it`
+      : `Last time ${added ? coachW(ex, top) : fmtLoad(shown(top)) + ' ' + unit} \u00d7 ${s.work[0]}${on}. Beat it`;
+    if (bwLoad || angle || (!added && !(top > 0))) return plan;
 
     const need = repClimb ? Math.max(range.hi, plan.reps) : range.hi;
     if (upReady(ex, range, load, top, need)) {
@@ -4683,6 +4755,13 @@ Store.saveActiveWorkout({
     if (!exLog) return null;
     const loadOf = set => { const r = readSetLb(set); return r.form === 'signed' || r.form === 'bw' ? r.add : (Number(r.load) || 0); };
     let rep = exLog.sets.filter(x => x && !x.cardio && (parseInt(x.reps) || 0) > 0);
+    // v0.57.2: standard push-ups first; incline or decline sets show only when
+    // that was all (the last set's angle), otherwise as counts on their own line.
+    const angled = rep.filter(x => angleOf(x));
+    const angledOnly = angled.length > 0 && angled.length === rep.length;
+    const ang = angledOnly ? angleOf(rep[rep.length - 1]) : '';
+    rep = rep.filter(x => angleOf(x) === ang);
+    const count = a => angled.filter(x => angleOf(x) === a).length;
     // A bodyweight move's old Free sets are on another scale: read the BW ones (v0.49).
     const bwScale = rep.filter(x => { const f = readSetLb(x).form; return f === 'signed' || f === 'bw'; });
     if (bwScale.length) rep = bwScale;
@@ -4702,7 +4781,11 @@ Store.saveActiveWorkout({
       weight: top ? top.weight : 0,
       add: add,
       // Plain bodyweight sets store bodyweight as weight; they read "BW", not "185 lb".
-      label: add !== null ? (add < 0 ? 'BW-' + fmtLoad(shownW(-add)) : 'BW+' + fmtLoad(shownW(add))) : (x && x.form === 'bw' ? 'BW' : null),
+      label: (add !== null ? (add < 0 ? 'BW-' + fmtLoad(shownW(-add)) : 'BW+' + fmtLoad(shownW(add))) + (ang ? ' ' + ang : '')
+        : x && x.form === 'bw' ? (ang === 'incline' ? 'Incline' : ang === 'decline' ? 'Decline' : 'BW') : null),
+      angle: ang,
+      inclineNote: angledOnly || !angled.length ? null
+        : [count('incline') ? `+ ${count('incline')} on an incline` : '', count('decline') ? `+ ${count('decline')} on a decline` : ''].filter(Boolean).join(', '),
       // v0.52.1: "4×5" only when every set hit the same reps; otherwise the reps
       // themselves ("5, 3"), so the card can't disagree with the plan line.
       detail: (() => {
@@ -4798,6 +4881,15 @@ Store.saveActiveWorkout({
 
   // As stored: lb.
   function readSetLb(set) {
+    const r = readSetLbRaw(set);
+    const a = angleOf(set);
+    if (!a) return r;
+    // v0.57.2: "Incline × 12" / "Decline × 8", or "BW+10 × 8 decline" with added weight.
+    r.angle = a;
+    r.label = r.form === 'bw' ? r.label.replace(/^BW/, a === 'incline' ? 'Incline' : 'Decline') : r.label + ' ' + a;
+    return r;
+  }
+  function readSetLbRaw(set) {
     const d = String(set.display || '');
     const reps = parseInt(set.reps) || 0;
     const w = Number(set.weight) || 0;
@@ -4872,10 +4964,35 @@ Store.saveActiveWorkout({
 
     const kind = historyKind(ex, raw);
     let best = null;
-    const sessions = [];
-    raw.forEach(s => {
+    const sessions = [], inclineSessions = [];
+    // v0.57.2: incline and decline sets are their own scale. A session is scored
+    // on its standard sets; one with none is listed apart (inclineSessions),
+    // never on the chart, the trend, the recap's compare or the records.
+    const scoreTop = sets => {
       let top = null;
-      s.sets.forEach(x => {
+      sets.forEach(x => {
+        const score = histScore(kind, x);
+        if (score === null) return;
+        const cand = { score: score, reps: x.timed ? x.secs : x.reps, x: x };
+        if (!top || histBetter(cand, top)) top = cand;
+      });
+      return top;
+    };
+    raw.forEach(s => {
+      const full = s.sets.filter(x => !x.angle);
+      if (!full.length) {
+        const top = scoreTop(s.sets);
+        if (!top) return;
+        const day = dayById(s.dayId);
+        inclineSessions.push(Object.assign(s, {
+          top: top, isPR: false, incline: true, vol: Math.round(histVolume(kind, s.sets)),
+          tone: HIST_TONE[toneClass(day || { type: 'power' })],
+          dayName: day ? day.name : s.dayId
+        }));
+        return;
+      }
+      let top = null;
+      full.forEach(x => {
         const score = histScore(kind, x);
         if (score === null) return;
         // A carry at the same load ranks by time (v0.52).
@@ -4887,13 +5004,13 @@ Store.saveActiveWorkout({
       if (best === null || histBetter(top, best)) best = top;
       const day = dayById(s.dayId);
       sessions.push(Object.assign(s, {
-        top: top, isPR: isPR, vol: Math.round(histVolume(kind, s.sets)),
+        top: top, isPR: isPR, vol: Math.round(histVolume(kind, full)),
         tone: HIST_TONE[toneClass(day || { type: 'power' })],
         dayName: day ? day.name : s.dayId
       }));
     });
     const paired = !!(ex && ex.pair) || sessions.some(s => s.sets.some(x => x.form === 'pair'));
-    return { id: id, ex: ex, name: name, kind: kind, paired: paired, sessions: sessions };
+    return { id: id, ex: ex, name: name, kind: kind, paired: paired, sessions: sessions, inclineSessions: inclineSessions };
   }
 
   function histTopLabel(kind, s) {
@@ -4961,7 +5078,7 @@ Store.saveActiveWorkout({
   function historyTrend(exerciseId) {
     const h = exerciseHistory(exerciseId);
     const recent = h.sessions.slice(-3);
-    if (recent.length < 2) return { has: h.sessions.length > 0, t: null };
+    if (recent.length < 2) return { has: h.sessions.length > 0 || h.inclineSessions.length > 0, t: null };
     const d = histDelta(h, 'load', recent[0], recent[recent.length - 1]);
     return { has: true, t: { direction: d.dir, value: d.short, detail: `${recent.length} sessions` } };
   }
@@ -5067,7 +5184,10 @@ Store.saveActiveWorkout({
       cut = d.getTime();
     }
     const vis = cut === null ? h.sessions : h.sessions.filter(s => s.t >= cut);
-    const sel = vis.find(s => s.t === hs.sel) || vis[vis.length - 1] || null;
+    // v0.57.2: incline-only sessions are listed and can be picked, but stay off the chart.
+    const incVis = (h.inclineSessions || []).filter(s => cut === null || s.t >= cut);
+    const listed = vis.concat(incVis).sort((a, b) => a.t - b.t);
+    const sel = listed.find(s => s.t === hs.sel) || vis[vis.length - 1] || listed[listed.length - 1] || null;
 
     // The record line uses the stored record, the same one the PRs tab shows.
     const pr = Store.getPRs()[hs.id];
@@ -5090,7 +5210,7 @@ Store.saveActiveWorkout({
         <div class="hist-readout">
           <div class="hist-big"><span>${metric === 'volume' ? histVolLabel(h.kind, sel.vol) : histTopLabel(h.kind, sel)}</span><small>${metric === 'volume' ? volUnit : loadUnit}</small></div>
           <div class="hist-meta">${histDate(sel.t)} · ${sel.dayName} · ${sel.sets.length} set${sel.sets.length === 1 ? '' : 's'}</div>
-          <div class="hist-delta ${delta ? delta.dir : ''}">${delta ? delta.long : 'One session in this range'}</div>
+          <div class="hist-delta ${sel.incline ? '' : delta ? delta.dir : ''}">${sel.incline ? `On ${sel.top.x.angle === 'decline' ? 'a decline' : 'an incline'}: not on the chart or in records` : delta ? delta.long : 'One session in this range'}</div>
         </div>`;
     }
 
@@ -5115,8 +5235,8 @@ Store.saveActiveWorkout({
     const pills = sel ? sel.sets.map(x =>
       `<span class="hist-pill${x === sel.top.x ? ' top' : ''}">${h.kind === 'time' ? x.secs + 's' : x.label}</span>`).join('') : '';
 
-    const rows = vis.slice().reverse().map(s => `
-      <button class="hist-row${s === sel ? ' active' : ''}" aria-pressed="${s === sel}" onclick="FORGE.histPick(${s.t})">
+    const rows = listed.slice().reverse().map(s => `
+      <button class="hist-row${s === sel ? ' active' : ''}${s.incline ? ' incline' : ''}" aria-pressed="${s === sel}" onclick="FORGE.histPick(${s.t})">
         <span class="hist-row-date">${histDate(s.t)}</span>
         <span class="hist-row-code" style="color:${s.tone.replace('-line', '-ink')}">${s.dayName}</span>
         <span class="hist-row-top">${histTopLabel(h.kind, s)}</span>
@@ -6428,7 +6548,15 @@ Store.saveActiveWorkout({
     }
     // v0.57: ask first, so a stray tap on Save settings changes nothing.
     // Cancel closes the pop-up and leaves you on Settings, nothing saved.
-    if (!confirm('Save your settings?')) return;
+    if (!confirm('Save your settings?')) {
+      // v0.57.1 (Jonny's phone check): Cancel also puts the boxes back to
+      // what's saved, so nothing typed lingers looking as if it was kept.
+      const saved = Store.getSettings();
+      const bwBox = document.getElementById('settings-bw');
+      if (bwBox) bwBox.value = shownW(saved.bodyWeight);
+      if (ageBox) ageBox.value = saved.age > 0 ? saved.age : '';
+      return;
+    }
     state.bodyWeight = bw;
 
     // Merge into the saved settings. The old version wrote only these two
@@ -6851,7 +6979,7 @@ Store.saveActiveWorkout({
     plateClear,
     plateApply,
     updatePairTotal,
-    exitSandbox, sandboxNewUser, seeAsNewUser, setTheme, cancelSettings,
+    exitSandbox, sandboxNewUser, seeAsNewUser, setTheme, cancelSettings, pickAngle,
     quizAnswer, quizBack, quizFinish, quizSkip, quizPickOwn, quizPick, openProgramSheet, pickProgram, pickProgramGoal, retakeQuiz, setFigure, setUnits
   };
 

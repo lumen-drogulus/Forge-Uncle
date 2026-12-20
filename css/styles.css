@@ -1047,6 +1047,13 @@ button { font: inherit; color: inherit; }
 .bw-sign .bw-sign-btn.on { background: var(--acc); border-color: var(--acc-line); color: #0E0F11; }
 @keyframes bw-glow { from { box-shadow: 0 0 0 0 var(--acc-tint); } to { box-shadow: 0 0 0 4px var(--acc-tint); } }
 @media (prefers-reduced-motion: reduce) { .bw-sign.need .bw-sign-btn { animation: none; } }
+/* v0.57.2: Standard / Incline / Decline on push-ups, under the load row. */
+.angle-row { margin-top: 10px; }
+.angle-pick { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.angle-btn { height: 48px; background: none; border: var(--box-w, 1px) solid var(--border); border-radius: var(--radius); color: var(--text-secondary); font-family: var(--font-mono); font-size: 14px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; cursor: pointer; touch-action: manipulation; }
+.angle-btn.on { background: var(--acc-tint); border-color: var(--acc-line); color: var(--acc-ink); }
+.angle-help { margin-top: 6px; font-size: 12px; line-height: 1.35; color: var(--text-secondary); }
+.hist-row.incline .hist-row-top { color: var(--text-secondary); }
 .load-bw { font-family: var(--font-mono); font-weight: 800; font-size: 56px; line-height: 1.15; color: var(--text-secondary); }
 .reps-row { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .reps-input {
