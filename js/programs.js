@@ -182,7 +182,7 @@ const PROGRAMS = {
           { move: "incline-bb-press", tier: 2, role: "secondary" },
           { move: "weighted-dips-a", tier: 1, role: "secondary" },
           { move: "cg-bench-press", tier: 1, role: "secondary", reps: "8" },
-          { move: "incline-db-curl", tier: 3, role: "accessory" },
+          { move: "ez-skull-crusher", tier: 3, role: "accessory" },   // v0.53: was Incline Dumbbell Curl (curls live on pull days)
           { move: "cable-oh-tricep-ext", tier: 3, role: "accessory", reps: "12-15" },
           { move: "back-extension", tier: 1, role: "core", reps: "12-15", rpe: "7-8" },
           { move: "reverse-crunch", tier: 2, role: "core", reps: "12-15", rpe: "8-9" },
@@ -209,7 +209,7 @@ const PROGRAMS = {
           { move: "bb-shrugs", tier: 1, role: "accessory", reps: "8", rpe: "8", rest: 60 },
           { move: "bb-curls", tier: 1, role: "accessory", reps: "8", rpe: "8", rest: 60 },
           { move: "preacher-curl", tier: 2, role: "accessory" },
-          { move: "ez-skull-crusher", tier: 3, role: "accessory" },
+          { move: "incline-db-curl", tier: 3, role: "accessory" },   // v0.53: was EZ-Bar Skull Crusher (triceps live on push days)
           { move: "rear-delt-flyes", tier: 3, role: "accessory", reps: "12-15" },
           { move: "hanging-leg-raise", tier: 2, role: "core" },
           { move: "dead-bug", tier: 1, role: "core", reps: "10-12 ea", rpe: "7-8" },
@@ -246,7 +246,9 @@ const PROGRAMS = {
       },
       "push-b": {
         name: "Volume Push", code: "P2", goal: "hypertrophy",
-        minutes: { light: 58, normal: 84, extended: 102 },
+        // v0.53: extended was 102 with the two curls; with them on Volume Pull
+        // this day has no tier 3 moves, so Extended is the Normal list.
+        minutes: { light: 58, normal: 84, extended: 84 },
         warmup: {
           name: "Dynamic Warm-Up",
           duration: "5 minutes",
@@ -264,8 +266,7 @@ const PROGRAMS = {
           { move: "db-lateral-raise", tier: 1, role: "accessory", sets: 4, rpe: "8-9" },
           { move: "tricep-pushdown", tier: 1, role: "accessory" },
           { move: "cable-oh-tricep-ext", tier: 2, role: "accessory" },
-          { move: "cable-curl-behind", tier: 3, role: "accessory", reps: "12-15 ea" },
-          { move: "ez-reverse-curl", tier: 3, role: "accessory" },
+          // v0.53: Behind-the-Body Cable Curl and EZ-Bar Reverse Curl moved to Volume Pull.
           { move: "back-extension", tier: 1, role: "core" },
           { move: "crunch-machine", tier: 2, role: "core", reps: "15-20", rpe: "8-9" },
           { move: "cable-lateral-raise", tier: 1, role: "accessory", reps: "12-15 ea" }
@@ -273,7 +274,7 @@ const PROGRAMS = {
       },
       "pull-b": {
         name: "Volume Pull", code: "B2", goal: "hypertrophy",
-        minutes: { light: 58, normal: 84, extended: 102 },
+        minutes: { light: 58, normal: 84, extended: 110 },   // v0.53: was 102; one more tier 3 move (about 8 min)
         warmup: {
           name: "Dynamic Warm-Up",
           duration: "5 minutes",
@@ -292,7 +293,9 @@ const PROGRAMS = {
           { move: "db-shrugs", tier: 2, role: "accessory" },
           { move: "db-hammer-curls", tier: 1, role: "accessory", reps: "12" },
           { move: "rear-delt-flyes", tier: 2, role: "accessory" },
-          { move: "tricep-pushdown", tier: 3, role: "accessory" },
+          // v0.53: the curls from Volume Push, in place of a second Tricep Pushdown.
+          { move: "cable-curl-behind", tier: 3, role: "accessory", reps: "12-15 ea" },
+          { move: "ez-reverse-curl", tier: 3, role: "accessory" },
           { move: "wrist-curl", tier: 3, role: "accessory", reps: "15-20" },
           { move: "back-extension", tier: 1, role: "core" },
           { move: "pallof-press", tier: 1, role: "core", reps: "12-15 ea", rpe: "8" }
@@ -758,6 +761,27 @@ function estimateMinutes(exercises) {
   return Math.round(2.4 * sets + rest / 120);
 }
 
+// ----- Small lifts (v0.53) -----
+// A 5 lb (2.5 kg) step is a big jump on a 15 lb curl, and dumbbells come in
+// 5 lb steps, so the step stays and the rep range widens instead: you earn the
+// jump with reps first. MOVES[id].small says which lifts these are. This wins
+// over the goal and over reps written on the slot, on every program, so the
+// rule lives in one place. Kept as written: a range that already starts at 15
+// or more (wrist curls at 15-20), and anything that isn't reps (seconds, to
+// failure, max). "ea" / "each" stays on the end.
+const SMALL_LIFT_REPS = { isolation: [12, 15], dumbbell: [8, 12] };
+
+function smallLiftReps(moveId, reps) {
+  const kind = typeof MOVES !== 'undefined' && MOVES[moveId] && MOVES[moveId].small;
+  const range = kind && SMALL_LIFT_REPS[kind];
+  if (!range) return reps;
+  const m = /^\s*(\d+)(?:\s*[-\u2013]\s*(\d+))?(\s+(?:ea|each))?\s*$/.exec(String(reps == null ? '' : reps));
+  if (!m) return reps;
+  const lo = +m[1], hi = m[2] ? +m[2] : lo;
+  if (lo >= 15 && hi > lo) return reps;
+  return range[0] + '-' + range[1] + (m[3] || '');
+}
+
 // goal: the goal picked in the quiz, used by days whose goal is "$goal".
 function buildProgram(p, goal) {
   const goalOf = d => GOALS[d.goal === '$goal' ? (goal || 'general') : d.goal];
@@ -774,6 +798,7 @@ function buildProgram(p, goal) {
     if (!r) throw new Error('FORGE program: no role called ' + s.role);
     const day = { tier: s.tier, sets: r.sets, reps: r.reps, rpe: r.rpe, rest: r.rest };
     ['sets', 'reps', 'rpe', 'rest'].forEach(k => { if (s[k] !== undefined) day[k] = s[k]; });
+    day.reps = smallLiftReps(s.move, day.reps);
     if (s.role === 'primer') day.isPrimer = true;
     if (s.role === 'finisher') day.isFinisher = true;
     if (s.finisherProgression) day.finisherProgression = s.finisherProgression;
@@ -850,7 +875,8 @@ function applyProgram(choice) {
   });
   const onDays = {};
   Object.values(active.workouts).forEach(w => w.exercises.forEach(e => { onDays[e.id] = true; }));
-  const library = BASE_LIBRARY.slice();
+  // v0.53: library moves follow the small-lift ranges too.
+  const library = BASE_LIBRARY.map(e => { const r = smallLiftReps(e.id, e.reps); return r === e.reps ? e : Object.assign({}, e, { reps: r }); });
   library.forEach(e => { onDays[e.id] = true; });
   Object.keys(workouts).forEach(w => workouts[w].exercises.forEach(e => {
     if (onDays[e.id]) return;
