@@ -1005,7 +1005,9 @@ const FORGE_DATA = {
     ["cable-glute-kickback", { tier: 3, sets: 3, reps: "12-15 ea", rpe: "9", rest: 45 }],
     ["leg-press-calf-raise", { tier: 1, sets: 4, reps: "12-15", rpe: "9", rest: 45 }],
     ["plank", { tier: 3, sets: 3, reps: "30-60s", rpe: "8", rest: 45 }],
-    ["side-plank", { tier: 3, sets: 2, reps: "20-40s ea", rpe: "8", rest: 30 }]
+    ["side-plank", { tier: 3, sets: 2, reps: "20-40s ea", rpe: "8", rest: 30 }],
+    // v0.57.3: off every day, still in Add exercise
+    ["dead-bug", { tier: 1, sets: 3, reps: "10-12 ea", rpe: "7-8", rest: 45 }]
   ],
 
   cardio: [

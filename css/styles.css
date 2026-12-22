@@ -1031,6 +1031,8 @@ button { font: inherit; color: inherit; }
 .load-input:focus { color: var(--acc-ink); }
 .load-total { margin-top: 4px; font-family: var(--font-mono); font-size: 12px; letter-spacing: 1px; color: var(--text-muted); white-space: nowrap; }
 .load-total b { color: var(--acc-ink); font-weight: 700; }
+/* v0.61.1: an empty weight box, asked for at Save. */
+.load-need { margin-top: 6px; font-size: 13px; line-height: 1.35; color: var(--red-ink); }
 /* Bodyweight moves (v0.49): one signed number. The readout says which side of zero. */
 .bw-readout { margin-top: 4px; font-family: var(--font-mono); font-size: 13px; font-weight: 700; letter-spacing: 1px; color: var(--acc-ink); white-space: nowrap; }
 .bw-readout.need { color: var(--text-secondary); font-weight: 500; font-size: 12px; }
@@ -1929,6 +1931,9 @@ body.sandbox .header-date { display: none; }
 
 /* v0.56: Appearance in Settings: its three buttons sit on their own line */
 .theme-pick { margin-top: 10px; }
+/* v0.59: "Recommended" is the wide one, so the buttons size to their words. */
+#rest-pick .vib-toggle { flex: 1 1 auto; width: auto; padding: 0 8px; letter-spacing: 0.04em; }
+#rest-pick-help { margin-bottom: 14px; }
 
 /* ===== v0.56: LIGHT MODE =====
    Settings > Appearance: Dark (default), Light or Match phone. app.js (and a
@@ -1980,3 +1985,7 @@ body.sandbox .header-date { display: none; }
 :root[data-theme="light"] .set-indicator.upcoming .si-data { color: var(--text-faint); }
 :root[data-theme="light"] .rest-bar { background: var(--rule); }
 :root[data-theme="light"] .set-indicator.upcoming { background: transparent; box-shadow: inset 0 0 0 1px var(--rule); }
+
+/* v0.61: Start waits for a days answer on the body-part splits. */
+.release-btn:disabled { opacity: 0.4; }
+#program-days-go { margin: 16px 0 8px; }
