@@ -761,7 +761,7 @@ const PROGRAMS = {
   "arnold": {
     id: "arnold",
     name: "Arnold Split",
-    perWeek: "3 to 6 days a week",
+    perWeek: "2 to 6 days a week",
     about: "Pairs chest with back and shoulders with arms. Six days a week trains everything twice.",
     askDays: true, thinDays: 2,
     cycle: ["arn-chest-back", "arn-delts-arms", "arn-legs"],

@@ -52,12 +52,13 @@
 .ffig .corner { fill: none; stroke: var(--border-light); stroke-width: 1; }
 .ffig .grid-dot { fill: #1B1E22; }
 
-/* Angle presets (v0.30): SIDE · FRONT chip in the top-right corner, its own tap target */
-.ffig-views { position: absolute; top: 4px; right: 14px; display: flex; gap: 0; z-index: 1; }
-.ffig-views button { appearance: none; background: none; border: 0; margin: 0; padding: 7px 6px 8px; min-height: 30px; font-family: var(--font-mono); font-size: 9px; letter-spacing: 1.2px; line-height: 1; color: var(--text-faint); cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.ffig-views button + button::before { content: "·"; margin-right: 6px; color: var(--text-faint); }
-.ffig-views button[aria-pressed="true"] { color: var(--acc-ink); }
-.ffig-views button:focus-visible { outline: 1px solid var(--acc-line); outline-offset: -2px; }
+/* Angle presets (v0.30): SIDE | FRONT. v0.61.2: a row of real buttons under the
+   figure (an iPhone tester never noticed the faint 9px labels in its corner). */
+.ffig-views { display: flex; gap: 6px; margin-top: 8px; }
+.ffig-views button { appearance: none; -webkit-appearance: none; box-sizing: border-box; flex: 1; min-width: 0; margin: 0; padding: 0 8px; height: 40px; background: var(--bg-elevated); border: var(--box-w, 1px) solid var(--border-light); border-radius: var(--radius); font-family: var(--font-mono); font-size: 13px; font-weight: 700; letter-spacing: 1px; line-height: 1; white-space: nowrap; color: var(--text-primary); cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.ffig-views button[aria-pressed="true"] { background: var(--acc-tint); border-color: var(--acc-line); color: var(--acc-ink); }
+.ffig-views button:active { filter: brightness(0.92); }
+.ffig-views button:focus-visible { outline: 2px solid var(--acc-line); outline-offset: 2px; }
 
 /* round 3 pilot additions */
 .ffig .hair { fill: #2A2D32; stroke: var(--plate); stroke-width: 1; stroke-linejoin: round; }

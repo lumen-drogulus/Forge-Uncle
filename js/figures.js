@@ -890,7 +890,6 @@ const LIB = { B, D2R, EASE, FACE, FIST, FSCALE, HAIR, HAIR_F, HEAD, HEAD2, HEAD_
 const REG = {};
 function define(fig) { REG[fig.id] = fig; }
 
-const reduceMotion = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 let uidN = 0;
 const live = new Set();
 let rafId = 0, lastT = 0;
@@ -939,7 +938,9 @@ const onlyGhost = els => {
 
 /* mount(container, id, opts) -> controller | null
    Builds the figure box and the tempo strip inside container.
-   opts.tempo (default true), opts.chrome (default true: corner marks and labels). */
+   opts.tempo (default true), opts.chrome (default true: corner marks and labels).
+   A figure always opens moving (v0.61.2), also on a phone set to Reduce Motion:
+   a still figure doesn't show the move, and it read as broken. A tap pauses it. */
 // last angle picked per exercise, for this session only (v0.30)
 const viewPick = {};
 function mount(container, id, opts = {}) {
@@ -983,15 +984,16 @@ function mount(container, id, opts = {}) {
   box.appendChild(svg);
   let chip = null;
   if (views && views.length > 1 && opts.chrome !== false) {
-    // its own control: tapping the figure already pauses it
+    // its own control: tapping the figure already pauses it. Under the figure
+    // since v0.61.2: at button size, the corner would cover bars and cue labels.
     chip = document.createElement("div");
     chip.className = "ffig-views";
     chip.setAttribute("role", "group");
     chip.setAttribute("aria-label", "Camera angle");
     chip.innerHTML = views.map((v, i) => `<button type="button" data-i="${i}" aria-pressed="${i === vi}">${v.label}</button>`).join("");
-    box.appendChild(chip);
   }
   wrap.appendChild(box);
+  if (chip) wrap.appendChild(chip);
   let segs = [];
   if (opts.tempo !== false) {
     const tempo = document.createElement("div");
@@ -1013,7 +1015,7 @@ function mount(container, id, opts = {}) {
   setFrame();
   const toScreen = p => [ox + p[0] * k, oy + p[1] * k];
 
-  const c = { fig, base, box, wrap, time: 0, playing: !reduceMotion(), visible: true, uid };
+  const c = { fig, base, box, wrap, time: 0, playing: true, visible: true, uid };
   const musFor = effort => {
     const m = { __id: uid };
     for (const name in fig.muscles) {
@@ -1090,11 +1092,9 @@ function mount(container, id, opts = {}) {
   box.addEventListener("click", c.toggle);
   box.addEventListener("keydown", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); c.toggle(); } });
   if ("IntersectionObserver" in window) {
-    c.io = new IntersectionObserver(en => { c.visible = en[en.length - 1].isIntersecting; if (c.visible) wake(); }, { rootMargin: "80px" });
+    c.io = new IntersectionObserver(en => { c.visible = en[en.length - 1].isIntersecting; if (c.visible) wake(); }, { rootMargin: "100% 0px" });   // wide: a figure in a sheet still sliding up must count as on screen
     c.io.observe(box);
   }
-  // resting frame for reduced motion: the working end of the rep
-  if (!c.playing) c.time = fig.procedural ? 0.3 : Math.max(0, seq.slice(0, seq.findIndex(p => p.to === fig.ghostKey) + 1).reduce((a, p) => a + p.dur, 0) - 0.01);
   live.add(c);
   c.draw();
   if (c.failed) { wrap.remove(); return null; }

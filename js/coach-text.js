@@ -19,6 +19,17 @@ const COACH_TEXT = {
     go: 'Let\u2019s go'
   },
 
+  // ----- A workout left open: on coming back hours after the last set (v0.61.3) -----
+  stale: {
+    tag: 'Still open',
+    title: 'Done with this one?',
+    body: (day, date, time) => `Your last set of ${day} was ${date} at ${time}.`,
+    finish: (time) => `Finish it at ${time}`,
+    finishSub: (date) => `Saves it for ${date}, without the hours since`,
+    keep: 'Keep going',
+    keepSub: 'The time away isn\u2019t counted'
+  },
+
   // ----- 2. First set missed: suggest down -----
   down: {
     tag: 'First set',
@@ -87,6 +98,39 @@ const COACH_TEXT = {
   lastTime: {
     drop: (w, reps) => `+ drop: ${w} \u00d7 ${reps}`,
     drops: (n) => `+ ${n} drops`
+  },
+
+  // ----- Web testing: the feedback reminder at the end of a workout (v0.61.4) -----
+  // Shows only while FORGE_CONFIG.feedbackEmail has an address. Change any word
+  // here freely; the questions number themselves. They match the ones in the
+  // welcome email. Keep them short: some mail apps cut a link past about 2,000
+  // characters, and tests/v0614.spec.js fails before it gets there.
+  feedback: {
+    tag: 'You\u2019re testing FORGE',
+    remind: 'Send your feedback while it\u2019s fresh.',
+    button: 'Email feedback',
+    how: 'Opens an email with the questions filled in. You see all of it before you send it.',
+    backup: 'Nothing opened? The questions are in your welcome email too. Send your answers to:',
+    copy: 'Copy',
+    copied: 'Copied',
+    copyFailed: 'Hold to copy',   // the phone said no: the address is selected instead
+
+    subject: (day, version) => `FORGE feedback: ${day} (${version})`,
+    intro: 'One line each is plenty, and "nothing" is a fine answer.',
+    // phone: 'iPhone', 'iPad', 'Android', or '' when the app can't tell.
+    questions: (phone) => [
+      phone ? `FORGE detected that your phone is an ${phone}. Is that correct, and which model is it?`
+            : 'Which phone do you have, iPhone or Android, and which model is it?',
+      'How long have you been lifting?',
+      'Setting it up: was anything unclear before you got to your first workout?',
+      'During the workout: where did you get stuck or confused? Which screen, what did you tap, and what did you expect?',
+      'Did anything look broken, hard to read or slow?',
+      'Would you use it for your next workout? Why or why not?',
+      'Now that you have finished a workout, which features surprised you, or were you really glad the app had? Why?'
+    ],
+    outro: 'Screenshots help a lot if something looks wrong. Be blunt.',
+    filled: 'Filled in by the app:',
+    facts: (version, day, moves, sets, min) => `FORGE ${version}, ${day}, ${moves}, ${sets}${min ? `, ${min} min` : ''}`
   },
 
   // ----- Settings: smallest plate -----

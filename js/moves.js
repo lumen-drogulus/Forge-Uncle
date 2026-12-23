@@ -357,7 +357,7 @@ const SET2 = [];
   SET2.push({
     id: "pike-pushup", name: "Pike Push-Ups", tone: "hypertrophy", day: "Push B", code: "P2", view: "SIDE",
     tip: "Hips high, head between the arms, pressing vertically. Entry point toward handstand push-ups. If too hard, elevate feet on a bench to reduce load. Track rep counts. When hitting 15+ on both sets, elevate feet higher.",
-    video: "https://www.youtube.com/watch?v=sposDXWEB0A",
+    video: "https://www.youtube.com/watch?v=paCOGgmLCA0",
     frame: { k: 1.2, cx: 128, cy: 196 },
     keys: { top, bot },
     seq: [
