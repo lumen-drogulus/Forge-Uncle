@@ -212,7 +212,7 @@ const PROGRAMS = {
           { move: "incline-db-curl", tier: 3, role: "accessory" },   // v0.53: was EZ-Bar Skull Crusher (triceps live on push days)
           { move: "rear-delt-flyes", tier: 3, role: "accessory", reps: "12-15" },
           { move: "hanging-leg-raise", tier: 2, role: "core" },
-          { move: "dead-bug", tier: 1, role: "core", reps: "10-12 ea", rpe: "7-8" },
+          { move: "plank", tier: 1, role: "core", reps: "30-60s", rpe: "8" },   // v0.57.3: was Dead Bug (Jonny, Dec 21)
           { move: "dead-hang", tier: 1, role: "finisher", finisherProgression: "Building toward advanced pull-up variations. Dead hangs develop grip endurance and scapular stability." }
         ]
       },
@@ -355,7 +355,7 @@ const PROGRAMS = {
           { move: "archer-pushup", tier: 3, role: "secondary", reps: "5-8 ea", rpe: "9", rest: 60 },
           { move: "superman", tier: 1, role: "core", reps: "30s", rpe: "7" },
           { move: "hollow-hold", tier: 3, role: "core", reps: "20-40s" },
-          { move: "dead-bug", tier: 1, role: "core", sets: 2, reps: "10-12 ea", rpe: "7-8", rest: 30 }
+          { move: "side-plank", tier: 1, role: "core", sets: 2, reps: "20-40s ea", rpe: "8", rest: 30 }   // v0.57.3: was Dead Bug
         ]
       },
       "cal-pull": {
@@ -454,7 +454,7 @@ const PROGRAMS = {
         exercises: [
           { move: "back-extension", tier: 1, role: "core", reps: "12-15", rpe: "7-8" },
           { move: "chest-supported-row", tier: 1, role: "secondary", reps: "10-12" },
-          { move: "dead-bug", tier: 1, role: "core", reps: "10-12 ea", rpe: "7-8" },
+          { move: "plank", tier: 1, role: "core", reps: "30-60s", rpe: "8" },   // v0.57.3: was Dead Bug (Jonny, Dec 21)
           { move: "rear-delt-flyes", tier: 1, role: "accessory", reps: "12-15" },
           { move: "face-pulls", tier: 2, role: "accessory", reps: "15", rpe: "8" },
           { move: "pallof-press", tier: 2, role: "core", reps: "12-15 ea" },
@@ -750,11 +750,155 @@ const PROGRAMS = {
         ]
       }
     }
+  },
+
+  // ----- Body-part splits (v0.61, Jonny, Dec 21) -----
+  // Pick my own only: the quiz never suggests them. The days answer changes how
+  // soon a day comes round, never its moves or sets. askDays: Settings asks for
+  // it before starting. thinDays: at this many days a week or fewer, the picker
+  // says how long each muscle waits.
+
+  "arnold": {
+    id: "arnold",
+    name: "Arnold Split",
+    perWeek: "2 to 6 days a week",
+    about: "Pairs chest with back and shoulders with arms. Six days a week trains everything twice.",
+    askDays: true, thinDays: 2,
+    cycle: ["arn-chest-back", "arn-delts-arms", "arn-legs"],
+    alternates: [],
+    days: {
+      // One press on shoulder day, light on every goal and off Light: the front
+      // delts pressed the day before. The leg curl splits squat and RDL to rest
+      // the lower back.
+      "arn-chest-back": {
+        name: "Chest & Back", code: "A1", goal: "$goal", warmup: "upper",
+        exercises: [
+          { move: "bb-flat-bench", tier: 1, role: "main" },
+          { move: "seated-cable-row", tier: 1, role: "secondary", sets: 4 },
+          { move: "db-incline-press", tier: 1, role: "secondary" },
+          { move: "wide-lat-pulldown", tier: 1, role: "secondary" },
+          { move: "cable-flyes", tier: 2, role: "accessory", sets: 2 },
+          { move: "straight-arm-pulldown", tier: 2, role: "accessory", sets: 2 },
+          { move: "face-pulls", tier: 3, role: "accessory", sets: 2 },
+          { move: "plank", tier: 3, role: "core", reps: "30-60s" }
+        ]
+      },
+      "arn-delts-arms": {
+        name: "Shoulders & Arms", code: "A2", goal: "$goal", warmup: "upper",
+        exercises: [
+          { move: "db-lateral-raise", tier: 1, role: "accessory", sets: 4 },
+          { move: "machine-shoulder-press", tier: 2, role: "secondary", reps: "10-12", rpe: "7" },
+          { move: "reverse-pec-deck", tier: 1, role: "accessory" },
+          { move: "db-curl", tier: 1, role: "accessory" },
+          { move: "tricep-pushdown", tier: 1, role: "accessory" },
+          { move: "incline-db-curl", tier: 2, role: "accessory", sets: 2 },
+          { move: "cable-oh-tricep-ext", tier: 2, role: "accessory", sets: 2 },
+          { move: "cable-lateral-raise", tier: 3, role: "accessory", sets: 2 },
+          { move: "db-hammer-curls", tier: 3, role: "accessory", sets: 2 },
+          { move: "crunch-machine", tier: 3, role: "core" }
+        ]
+      },
+      "arn-legs": {
+        name: "Legs", code: "A3", goal: "$goal", warmup: "lower",
+        exercises: [
+          { move: "bb-back-squat", tier: 1, role: "main" },
+          { move: "seated-leg-curl", tier: 1, role: "accessory" },
+          { move: "romanian-deadlift", tier: 1, role: "secondary" },
+          { move: "leg-extension", tier: 1, role: "accessory" },
+          { move: "standing-calf-raise", tier: 2, role: "accessory" },
+          { move: "reverse-crunch", tier: 2, role: "core" },
+          { move: "leg-press", tier: 3, role: "secondary", sets: 2 },
+          { move: "hip-adduction", tier: 3, role: "accessory", sets: 2 }
+        ]
+      }
+    }
+  },
+
+  // Always muscle-building reps, whatever goal is picked: heavy 5s once a week
+  // is the job this split does worst.
+  "bro": {
+    id: "bro",
+    name: "Bro Split",
+    perWeek: "5 days a week",
+    note: "for muscle, not strength",
+    about: "One muscle group a day. The most sets per muscle in a session, and the longest wait until its next one.",
+    askDays: true, thinDays: 4,
+    cycle: ["bro-chest", "bro-back", "bro-delts", "bro-arms", "bro-legs"],
+    alternates: [],
+    days: {
+      "bro-chest": {
+        name: "Chest", code: "S1", goal: "hypertrophy", warmup: "upper",
+        exercises: [
+          { move: "bb-flat-bench", tier: 1, role: "main" },
+          { move: "db-incline-press", tier: 1, role: "secondary" },
+          { move: "cable-flyes", tier: 1, role: "accessory" },
+          { move: "machine-chest-press", tier: 2, role: "secondary", sets: 2 },
+          { move: "reverse-crunch", tier: 2, role: "core" },
+          { move: "standing-calf-raise", tier: 3, role: "accessory" }
+        ]
+      },
+      "bro-back": {
+        name: "Back", code: "S2", goal: "hypertrophy", warmup: "upper",
+        exercises: [
+          { move: "tbar-row", tier: 1, role: "main" },
+          { move: "wide-lat-pulldown", tier: 1, role: "secondary" },
+          { move: "seated-cable-row", tier: 1, role: "secondary" },
+          { move: "straight-arm-pulldown", tier: 2, role: "accessory", sets: 2 },
+          { move: "back-extension", tier: 2, role: "core" },
+          { move: "db-shrugs", tier: 3, role: "accessory" },
+          { move: "seated-leg-curl", tier: 3, role: "accessory" }
+        ]
+      },
+      "bro-delts": {
+        name: "Shoulders", code: "S3", goal: "hypertrophy", warmup: "upper",
+        exercises: [
+          { move: "db-shoulder-press", tier: 1, role: "secondary" },
+          { move: "db-lateral-raise", tier: 1, role: "accessory", sets: 4 },
+          { move: "reverse-pec-deck", tier: 1, role: "accessory" },
+          { move: "cable-lateral-raise", tier: 2, role: "accessory" },
+          { move: "hanging-leg-raise", tier: 2, role: "core" },
+          { move: "face-pulls", tier: 3, role: "accessory", sets: 2 },
+          { move: "seated-calf-raise", tier: 3, role: "accessory" }
+        ]
+      },
+      "bro-arms": {
+        name: "Arms", code: "S4", goal: "hypertrophy", warmup: "upper",
+        exercises: [
+          { move: "tricep-pushdown", tier: 1, role: "accessory" },
+          { move: "cable-curl", tier: 1, role: "accessory" },
+          { move: "cable-oh-tricep-ext", tier: 1, role: "accessory" },
+          { move: "incline-db-curl", tier: 1, role: "accessory" },
+          { move: "cg-bench-press", tier: 2, role: "secondary", rpe: "7" },
+          { move: "db-hammer-curls", tier: 2, role: "accessory", sets: 2 },
+          { move: "wrist-curl", tier: 3, role: "accessory", sets: 2 },
+          { move: "crunch-machine", tier: 3, role: "core" }
+        ]
+      },
+      "bro-legs": {
+        name: "Legs", code: "S5", goal: "hypertrophy", warmup: "lower",
+        exercises: [
+          { move: "bb-back-squat", tier: 1, role: "main" },
+          { move: "lying-leg-curl", tier: 1, role: "accessory", sets: 4 },
+          { move: "romanian-deadlift", tier: 1, role: "secondary" },
+          { move: "leg-press", tier: 1, role: "secondary" },
+          { move: "leg-extension", tier: 2, role: "accessory" },
+          { move: "standing-calf-raise", tier: 2, role: "accessory" },
+          { move: "hip-thrust", tier: 3, role: "secondary", sets: 2 },
+          { move: "hip-adduction", tier: 3, role: "accessory", sets: 2 }
+        ]
+      }
+    }
   }
 
 };
 
 // ----- Building -----
+
+// True when a program sets its own reps on every day, so the goal changes nothing.
+function ownReps(p) { return p.cycle.every(id => p.days[id].goal !== '$goal'); }
+
+// Days until a muscle's day comes round again at this many workouts a week.
+function daysBetween(p, perWeek) { return Math.round(7 * p.cycle.length / perWeek); }
 
 // Estimated minutes when a day doesn't give its own: fitted to PH-PPL's
 // hand-set numbers (about 2.4 min a set plus half the rest).
@@ -783,6 +927,59 @@ function smallLiftReps(moveId, reps) {
   const lo = +m[1], hi = m[2] ? +m[2] : lo;
   if (lo >= 15 && hi > lo) return reps;
   return range[0] + '-' + range[1] + (m[3] || '');
+}
+
+// ----- Rest presets (v0.59) -----
+// Settings > Rest between sets. Short is the rest written on the slots above,
+// untouched. Recommended is the bottom of the researched range for that kind of
+// lift, Long the top (Jonny, Dec 21). Seconds, [recommended, long]:
+//   heavy     weighted compound, 6 reps or fewer. ACSM 2009: 3-5 min at 1-6RM,
+//             "at least 2-3 min" on heavy core lifts; NSCA PTQ 10.1: 2-5 min.
+//   compound  every other multi-joint lift. Singer 2024: a small muscle gain
+//             past 60 s, nothing more to find past 90 s; ACSM 2009: 2-3 min on
+//             core lifts for advanced lifters.
+//   small     isolation, core, holds, carries, primers, and body-weight moves
+//             at 12 or more reps. ACSM 2009 and NSCA: 1-2 min.
+// Never less than the slot's own rest.
+const REST_PRESETS = ["short", "recommended", "long"];
+const REST_RANGES = { heavy: [120, 300], compound: [90, 180], small: [60, 120] };
+// The multi-joint moves. A new one goes on this list; anything not on it rests as small.
+const REST_COMPOUND = new Set([
+  "bb-flat-bench", "bb-overhead-press", "incline-bb-press", "weighted-dips-a", "cg-bench-press", "db-incline-press",
+  "db-bench-press", "db-shoulder-press", "machine-chest-press", "machine-shoulder-press", "explosive-pushup",
+  "pike-pushup", "pushup", "bench-dip", "diamond-pushup", "archer-pushup",
+  "bb-bent-row", "weighted-pullup", "chest-supported-row", "seated-cable-row", "wide-lat-pulldown",
+  "neutral-lat-pulldown", "tbar-row", "db-row", "inverted-row", "pullup-bw", "chinup-bw",
+  "bb-back-squat", "front-squat", "hack-squat", "leg-press", "romanian-deadlift", "conventional-deadlift", "hip-thrust",
+  "bulgarian-split-squat", "walking-lunges", "db-reverse-lunge", "assisted-pistol-squat", "bw-squat", "single-leg-rdl",
+  "bw-lunge", "step-up", "glute-bridge", "broad-jump", "burpee",
+  "kb-swings", "kb-goblet-squat", "kb-press", "kb-row", "kb-floor-press", "kb-clean", "kb-reverse-lunge", "kb-getup", "kb-windmill"
+]);
+
+function restKind(ex) {
+  if (!REST_COMPOUND.has(ex.id) || ex.isPrimer) return 'small';
+  const m = /^\s*(\d+)(?:\s*[-\u2013]\s*(\d+))?/.exec(String(ex.reps == null ? '' : ex.reps));
+  if (!m) return 'compound';   // to failure, max
+  const lo = +m[1], hi = m[2] ? +m[2] : lo;
+  const move = MOVES[ex.id] || {};
+  if (lo >= 12) return move.weightMode === 'bw' ? 'small' : 'compound';
+  // Low reps on a bell or at body weight are skill or balance work, not a near-max load.
+  const loaded = move.weightMode !== 'bw' && (move.equip || []).indexOf('kettlebell') < 0;
+  return loaded && hi <= 6 ? 'heavy' : 'compound';
+}
+
+// Seconds of rest after a set of ex on a preset. Cardio (rest 0) has none.
+function restSeconds(ex, preset) {
+  const own = ex.rest || 0;
+  const i = REST_PRESETS.indexOf(preset) - 1;
+  if (!own || i < 0) return own;
+  return Math.max(own, REST_RANGES[restKind(ex)][i]);
+}
+
+// Minutes a preset adds to a day over its own estimate, which is built on Short.
+// The timer runs between sets, not after the last one.
+function restExtraMinutes(exercises, preset) {
+  return Math.round(exercises.reduce((t, e) => t + (e.sets - 1) * (restSeconds(e, preset) - (e.rest || 0)), 0) / 60);
 }
 
 // goal: the goal picked in the quiz, used by days whose goal is "$goal".

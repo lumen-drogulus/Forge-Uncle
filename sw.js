@@ -1,7 +1,20 @@
 // FORGE service worker
-// Bump CACHE_VERSION on every deploy. The activate handler deletes every
-// cache that doesn't match, which is what forces a clean slate.
-const CACHE_VERSION = 'v64';
+// Bump CACHE_VERSION on every deploy, here AND in the ?v= on every css and js
+// line of index.html (tests/v0611-sw.spec.js checks both). Phones only pick up
+// a deploy when this number changes.
+//
+// How it works since v0.61.1 (it was network first, with no time limit, so a
+// stalled signal left the app hanging while a good copy sat on the phone):
+//   - The app opens from the copy saved on the phone, and never waits for the
+//     network. Opening it also has the browser look for a new sw.js.
+//   - A new one downloads the whole release into a cache of its own, waits
+//     until the open page has loaded (app.js then sends SKIP_WAITING) and takes
+//     over. The next open is the new release.
+//   - Old and new files never mix. A release's files come only from its own
+//     cache, and a page asks for its css and js by version (?v=79), so a page
+//     caught loading during a takeover still gets the version it started with.
+//     That is why the cache before this one is kept.
+const CACHE_VERSION = 'v79';
 const CACHE_NAME = 'forge-' + CACHE_VERSION;
 
 const ASSETS = [
@@ -32,66 +45,67 @@ const ASSETS = [
   './favicon-32.png'
 ];
 
-// App code must be fresh when the network is up. Everything else (icons,
-// fonts) can come straight from cache.
+const HOME = new URL('./', self.location).pathname;
+// The app's own files, by full path. Pages, code and the manifest come only
+// from a release's cache; icons and fonts are also refreshed as they are used.
+const LISTED = new Set(ASSETS.map(a => new URL(a, self.location).pathname));
 function isAppCode(url) {
-  return url.origin === self.location.origin &&
-         /\.(html|js|css|json)$/.test(url.pathname);
+  return url.origin === self.location.origin && LISTED.has(url.pathname) &&
+         (url.pathname === HOME || /\.(html|js|css|json)$/.test(url.pathname));
 }
 
+// 'reload' skips the browser's own cache: GitHub Pages lets it keep files for
+// ten minutes, and a stale one saved here would stay for the whole release. If
+// the server still hands out the last release's page, the install fails and the
+// phone stays on what it has until the next open tries again.
 self.addEventListener('install', e => {
-  e.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS))
-  );
-  self.skipWaiting();
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(ASSETS.map(a => new Request(a, { cache: 'reload' })));
+    const page = await cache.match('./index.html');
+    if (!(await page.text()).includes('?v=' + CACHE_VERSION.slice(1) + '"')) throw new Error('index.html is from another release');
+  })());
 });
 
+// Keeps this release and the one before it.
 self.addEventListener('activate', e => {
-  e.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim())
-  );
+  const num = k => Number((/^forge-v(\d+)$/.exec(k) || [])[1]) || 0;
+  e.waitUntil((async () => {
+    const others = (await caches.keys()).filter(k => k !== CACHE_NAME);
+    const last = others.filter(k => num(k) < num(CACHE_NAME)).sort((a, b) => num(b) - num(a))[0];
+    await Promise.all(others.filter(k => k !== last).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
+
+// One file of one release: the saved copy. The network is only for a file that
+// isn't there (the phone cleared it), and what it brings is saved again.
+async function fromRelease(url) {
+  const v = url.searchParams.get('v');
+  const cacheName = v ? 'forge-v' + v : CACHE_NAME;
+  const saved = await caches.match(url.origin + url.pathname, { cacheName: cacheName, ignoreSearch: true });
+  if (saved) return saved;
+  const response = await fetch(new Request(url.href, { cache: 'no-store', credentials: 'same-origin' }));
+  if (response.status === 200) {
+    const clone = response.clone();
+    caches.open(cacheName).then(cache => cache.put(url.origin + url.pathname, clone)).catch(() => {});
+  }
+  return response;
+}
 
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
 
   const url = new URL(e.request.url);
-  const navigating = e.request.mode === 'navigate';
-
-  if (navigating || isAppCode(url)) {
-    // NETWORK FIRST. Online, you always get the deployed version. Offline,
-    // you fall back to the last copy that worked. No more one-load lag.
-    // cache:'no-store' bypasses the BROWSER's HTTP cache, not just this
-    // worker's. GitHub Pages sends max-age=600 on assets, so without it the
-    // browser serves a ten-minute-old copy before the network is consulted
-    // and a deploy appears to do nothing.
-    const fresh = new Request(e.request.url, {
-      cache: 'no-store',
-      credentials: 'same-origin'
-    });
-    e.respondWith(
-      fetch(fresh)
-        .then(response => {
-          if (response && response.status === 200) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone));
-          }
-          return response;
-        })
-        .catch(() =>
-          caches.match(e.request).then(cached =>
-            cached || caches.match('./index.html')
-          )
-        )
-    );
+  if (isAppCode(url)) {
+    e.respondWith(fromRelease(url));
     return;
   }
+  if (e.request.mode === 'navigate') return;   // not a page of the app
 
   // CACHE FIRST for static assets, refreshed quietly in the background.
   e.respondWith(
-    caches.match(e.request).then(cached => {
+    caches.match(e.request, { cacheName: CACHE_NAME }).then(cached => {
       const fetchPromise = fetch(e.request).then(response => {
         if (response && response.status === 200) {
           const clone = response.clone();
@@ -104,8 +118,8 @@ self.addEventListener('fetch', e => {
   );
 });
 
-// Lets the page force an update without a reinstall: FORGE can post
-// {type:'SKIP_WAITING'} to take the new worker immediately.
+// app.js posts {type:'SKIP_WAITING'} once the page that is open has loaded all
+// of its files, so this release may take over.
 self.addEventListener('message', e => {
   if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
